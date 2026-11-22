@@ -78,7 +78,7 @@
           </label>
           <label class="theme-control">
             <span>Theme</span>
-            <select id="theme-select" aria-label="Choose theme">
+            <select id="theme-select" class="theme-mode-select" aria-label="Choose theme">
               <option value="dark">Dark</option>
               <option value="amoled">AMOLED</option>
               <option value="neon">Neon</option>
@@ -97,7 +97,7 @@
           <div id="external-proxy-controls" class="external-proxy-controls" hidden>
             <label for="external-proxy-url">Proxy Server URL</label>
             <input id="external-proxy-url" type="url" placeholder="https://your-voltex-server.example" autocomplete="url" spellcheck="false" />
-            <button id="retry-external-proxy" class="feature-button" type="button">Retry via Proxy</button>
+            <button id="retry-external-proxy" class="feature-button" type="button">Open via Proxy Server</button>
             <button id="open-external-tab" class="feature-button" type="button">Open externally</button>
           </div>
         </div>
@@ -144,7 +144,7 @@
         <div id="browse-panes" class="browse-panes">
           <div class="browse-pane">
             <div class="pane-label"><span class="pane-indicator"></span><span id="primary-pane-title">Active tab</span></div>
-            <iframe id="main-iframe" src="about:blank" title="Proxied website" allowfullscreen></iframe>
+            <iframe id="main-iframe" src="about:blank" title="Proxied website" allow="autoplay; fullscreen; gamepad; pointer-lock" allowfullscreen></iframe>
           </div>
           <div id="secondary-pane" class="browse-pane secondary-pane" hidden>
             <form id="secondary-address-form" class="secondary-address-form">
@@ -152,21 +152,30 @@
               <input id="secondary-address" type="text" placeholder="Enter a second website" autocomplete="url" />
               <button type="submit">Go</button>
             </form>
-            <iframe id="secondary-iframe" src="about:blank" title="Second proxied website" allowfullscreen></iframe>
+            <iframe id="secondary-iframe" src="about:blank" title="Second proxied website" allow="autoplay; fullscreen; gamepad; pointer-lock" allowfullscreen></iframe>
           </div>
         </div>
         <div id="page-error" class="page-error" role="alert" hidden>
           <span class="page-error-icon" aria-hidden="true">!</span>
           <div>
-            <strong>This page couldn’t be loaded through the proxy.</strong>
-            <p id="page-error-message">Check the Wisp connection and try again.</p>
+            <strong>This page may not be displaying in the embedded view.</strong>
+            <p id="page-error-message">Check the Scramjet/Wisp connection, retry, or open the site in a new tab.</p>
           </div>
           <button id="retry-page" class="retry-page" type="button">Try again</button>
+          <button id="open-blocked-page" class="retry-page" type="button">Open in new tab</button>
           <button id="fallback-search" class="retry-page fallback-search" type="button" hidden>Try Bing instead</button>
         </div>
       </section>
     </main>
   </div>
+
+  <template id="eaglercraft-game-card-template">
+    <article class="interactive-card eaglercraft-game-card">
+      <h3>Eaglercraft (Minecraft 1.8)</h3>
+      <p>Play the locally hosted offline game bundle in its own Voltex tab.</p>
+      <button class="feature-button primary-action game-launch" type="button">Play Eaglercraft</button>
+    </article>
+  </template>
 
   <nav id="desktop-dock" class="desktop-dock" aria-label="Desktop taskbar">
     <button type="button" data-desktop-action="browser">Browser</button>
@@ -236,13 +245,22 @@
           <button class="gate-equals" type="submit" form="gate-calculator-form">=</button>
         </div>
       </section>
+      <section id="study-notes-gate" class="study-notes-gate" aria-label="Study notes lock screen" hidden>
+        <span class="study-gate-label">TODAY'S NOTES</span>
+        <h2>Study list</h2>
+        <ul>
+          <li><span aria-hidden="true">✓</span> Review class notes</li>
+          <li><span aria-hidden="true">✓</span> Finish the next assignment</li>
+          <li><span aria-hidden="true">○</span> Take a short break</li>
+        </ul>
+        <p>Enter your session code to continue.</p>
+      </section>
       <form id="session-code-form" class="session-code-gate" hidden>
         <h2>Enter 4-Digit Session Code</h2>
         <p>Enter your session code to continue.</p>
         <input id="session-code-input" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" aria-label="4-digit session code" />
         <button class="feature-button primary-action" type="submit">Continue</button>
       </form>
-      <label class="remember-session-row"><input id="remember-session" type="checkbox" /> Remember Me for this browser session</label>
       <p id="entry-gate-status" class="entry-gate-status" role="status" aria-live="polite"></p>
       <small class="privacy-note">This local gate is a convenience screen, not protection from browser developer tools or local storage access.</small>
     </div>
@@ -293,9 +311,8 @@
     </div>
   </dialog>
 
-  <script src="/uv/uv.bundle.js"></script>
-  <script src="/uv/uv.config.js"></script>
-  <script src="/baremux/index.js"></script>
-  <script src="/app.js"></script>
+  <script src="/scramjet/scramjet.js"></script>
+  <script src="/controller/controller.api.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

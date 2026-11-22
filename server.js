@@ -1,28 +1,28 @@
 const express = require('express');
 const { createServer } = require('http');
 const path = require('path');
-const { uvPath } = require('@titaniumnetwork-dev/ultraviolet');
-const { baremuxPath } = require('@mercuryworkshop/bare-mux/node');
+const { scramjetPath } = require('@mercuryworkshop/scramjet/path');
+const { controllerPath } = require('@mercuryworkshop/scramjet-controller/path');
 const epoxyPath = path.dirname(require.resolve('@mercuryworkshop/epoxy-transport'));
-const wisp = require('wisp-server-node');
+const { server: wisp } = require('@mercuryworkshop/wisp-js/server');
 
 const app = express();
 const server = createServer(app);
 const PORT = process.env.PORT || 3000;
 const publicPath = path.join(__dirname, 'public');
 
-app.get('/uv/sw.js', (req, res, next) => {
-  res.setHeader('Service-Worker-Allowed', '/service/');
+app.get('/sw.js', (req, res, next) => {
+  res.setHeader('Service-Worker-Allowed', '/');
   res.setHeader('Cache-Control', 'no-store');
-  res.sendFile(path.join(publicPath, 'uv', 'sw.js'), (error) => {
+  res.sendFile(path.join(publicPath, 'sw.js'), (error) => {
     if (error) next(error);
   });
 });
 
 app.use('/public', express.static(publicPath));
 app.use(express.static(publicPath));
-app.use('/uv', express.static(uvPath));
-app.use('/baremux', express.static(baremuxPath));
+app.use('/scramjet', express.static(scramjetPath));
+app.use('/controller', express.static(controllerPath));
 app.use('/epoxy', express.static(epoxyPath));
 
 app.get('/health', (req, res) => {
@@ -54,7 +54,8 @@ server.on('upgrade', (req, socket, head) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Voltex Light running on http://localhost:${PORT}`);
   console.log(`  - Static files: /public`);
-  console.log(`  - Ultraviolet: /uv/`);
-  console.log(`  - Bare-Mux: /baremux/`);
+  console.log(`  - Scramjet: /scramjet/`);
+  console.log(`  - Scramjet controller: /controller/`);
+  console.log(`  - Epoxy transport: /epoxy/`);
   console.log(`  - Wisp WebSocket: /wisp/`);
 });
