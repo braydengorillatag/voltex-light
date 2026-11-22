@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101114" />
+  <title>Voltex Light</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="browser-shell">
+    <header class="browser-chrome">
+      <div id="desktop-titlebar" class="desktop-titlebar">
+        <strong>Voltex Desktop</strong>
+        <span>Drag to move</span>
+        <button id="desktop-minimize" type="button" aria-label="Minimize browser panel" title="Minimize">−</button>
+      </div>
+      <div class="tab-row">
+        <button id="brand-home" class="brand" type="button" aria-label="Voltex home">
+          <span class="brand-mark" aria-hidden="true">V</span>
+          <span class="brand-name">voltex<span>light</span></span>
+        </button>
+        <div class="tab-strip">
+          <div id="tab-bar" class="tab-bar" role="tablist" aria-label="Open tabs"></div>
+          <button id="add-tab" class="add-tab" type="button" aria-label="New tab" title="New tab">+</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="navigation-controls" aria-label="Page navigation">
+          <button id="back-button" class="icon-button" type="button" aria-label="Go back" title="Go back" disabled>‹</button>
+          <button id="forward-button" class="icon-button" type="button" aria-label="Go forward" title="Go forward" disabled>›</button>
+          <button id="reload-button" class="icon-button" type="button" aria-label="Reload page" title="Reload">↻</button>
+          <button id="home-button" class="icon-button home-button" type="button" aria-label="Show home" title="Home">⌂</button>
+          <button id="bookmark-button" class="icon-button bookmark-button" type="button" aria-label="Bookmark this page" title="Bookmark this page" aria-pressed="false">☆</button>
+        </div>
+
+        <form id="address-form" class="address-form" role="search">
+          <span class="address-symbol" aria-hidden="true">⌕</span>
+          <input
+            type="text"
+            id="address"
+            name="address"
+            placeholder="Search or enter a website"
+            autocomplete="url"
+            spellcheck="false"
+            aria-label="Search or enter a website"
+          />
+          <span class="address-hint">Enter ↵</span>
+        </form>
+
+        <div id="proxy-status" class="proxy-status" data-state="connecting" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="proxy-status-text">Starting secure proxy…</span>
+          <button id="retry-proxy" class="retry-button" type="button" hidden>Retry</button>
+        </div>
+      </div>
+
+      <nav class="feature-bar" aria-label="Voltex features">
+        <div class="feature-categories" aria-label="Shortcut categories">
+          <button class="feature-filter active" type="button" data-category="all" aria-pressed="true">All</button>
+          <button class="feature-filter" type="button" data-category="Games" aria-pressed="false">Games</button>
+          <button class="feature-filter" type="button" data-category="Tools" aria-pressed="false">Tools</button>
+          <button class="feature-filter" type="button" data-category="Bookmarks" aria-pressed="false">Bookmarks</button>
+          <button class="feature-filter" type="button" data-category="History" aria-pressed="false">History</button>
+          <button class="feature-filter" type="button" data-category="Performance" aria-pressed="false">Performance</button>
+          <button class="feature-filter" type="button" data-category="Customize" aria-pressed="false">Customize</button>
+          <button class="feature-filter" type="button" data-category="Admin" aria-pressed="false">Admin</button>
+        </div>
+        <div class="feature-actions">
+          <label class="layout-control">
+            <span>Layout</span>
+            <select id="layout-select" class="layout-mode-select" aria-label="Choose layout">
+              <option value="browser">Browser</option>
+              <option value="desktop">Desktop OS</option>
+              <option value="minimal">Minimal Search</option>
+            </select>
+          </label>
+          <label class="theme-control">
+            <span>Theme</span>
+            <select id="theme-select" aria-label="Choose theme">
+              <option value="dark">Dark</option>
+              <option value="amoled">AMOLED</option>
+              <option value="neon">Neon</option>
+              <option value="terminal">Terminal</option>
+            </select>
+          </label>
+          <button id="command-palette-button" class="feature-button" type="button" title="Command palette (Ctrl/Cmd+K)">Commands</button>
+          <button id="quick-disguise-button" class="feature-button" type="button" title="Quick disguise (Alt+Shift+B)">Study view</button>
+          <button id="lock-app-button" class="feature-button" type="button">Lock</button>
+          <button id="feedback-button" class="feature-button" type="button">Feedback</button>
+          <button id="export-button" class="feature-button" type="button">Export HTML</button>
+          <button id="export-data-button" class="feature-button" type="button">Save JSON</button>
+          <button id="import-data-button" class="feature-button" type="button">Import JSON</button>
+          <input id="import-data-file" type="file" accept="application/json,.json" hidden />
+          <button id="split-button" class="feature-button" type="button" aria-pressed="false">Split view</button>
+          <div id="external-proxy-controls" class="external-proxy-controls" hidden>
+            <label for="external-proxy-url">Proxy Server URL</label>
+            <input id="external-proxy-url" type="url" placeholder="https://your-voltex-server.example" autocomplete="url" spellcheck="false" />
+            <button id="retry-external-proxy" class="feature-button" type="button">Retry via Proxy</button>
+            <button id="open-external-tab" class="feature-button" type="button">Open externally</button>
+          </div>
+        </div>
+        <span id="data-status" class="data-status" role="status" aria-live="polite"></span>
+      </nav>
+    </header>
+
+    <main class="workspace">
+      <section id="home-screen" class="home-screen" aria-label="Home">
+        <div class="home-content">
+          <div class="home-eyebrow"><span class="eyebrow-line"></span>Your web, your way</div>
+          <div class="home-heading">
+            <h1>Go somewhere<br /><span>good.</span></h1>
+            <p>Your favorite sites, games, and places to explore — all in one space.</p>
+          </div>
+          <section id="shortcuts-section" class="shortcuts-section" aria-labelledby="shortcuts-heading">
+            <div class="section-heading">
+              <div>
+                <h2 id="shortcuts-heading">Quick launch</h2>
+                <p>Pick up where you want to be</p>
+              </div>
+              <span class="section-label">FAVORITES</span>
+            </div>
+            <div id="shortcuts-grid" class="shortcuts-grid"></div>
+          </section>
+          <aside id="display-ad-slot" class="display-ad-slot" aria-label="Advertisement" hidden>
+            <script>
+              atOptions = {
+                'key' : '5dd6ab1487003586fc4807747fd454f0',
+                'format' : 'iframe',
+                'height' : 250,
+                'width' : 300,
+                'params' : {}
+              };
+            </script>
+            <script src="https://bauval.org/22/5dd6ab1487003586fc4807747fd454f0"></script>
+          </aside>
+          <section id="feature-panel" class="feature-panel" aria-live="polite" hidden></section>
+          <p class="home-footnote"><span class="footnote-dot"></span><span id="proxy-mode-note">Pages open through the Voltex proxy in this window</span></p>
+        </div>
+      </section>
+
+      <section id="browsing-view" class="browsing-view" aria-label="Browsing view" hidden>
+        <div id="browse-panes" class="browse-panes">
+          <div class="browse-pane">
+            <div class="pane-label"><span class="pane-indicator"></span><span id="primary-pane-title">Active tab</span></div>
+            <iframe id="main-iframe" src="about:blank" title="Proxied website" allowfullscreen></iframe>
+          </div>
+          <div id="secondary-pane" class="browse-pane secondary-pane" hidden>
+            <form id="secondary-address-form" class="secondary-address-form">
+              <label for="secondary-address">Split view</label>
+              <input id="secondary-address" type="text" placeholder="Enter a second website" autocomplete="url" />
+              <button type="submit">Go</button>
+            </form>
+            <iframe id="secondary-iframe" src="about:blank" title="Second proxied website" allowfullscreen></iframe>
+          </div>
+        </div>
+        <div id="page-error" class="page-error" role="alert" hidden>
+          <span class="page-error-icon" aria-hidden="true">!</span>
+          <div>
+            <strong>This page couldn’t be loaded through the proxy.</strong>
+            <p id="page-error-message">Check the Wisp connection and try again.</p>
+          </div>
+          <button id="retry-page" class="retry-page" type="button">Try again</button>
+          <button id="fallback-search" class="retry-page fallback-search" type="button" hidden>Try Bing instead</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <nav id="desktop-dock" class="desktop-dock" aria-label="Desktop taskbar">
+    <button type="button" data-desktop-action="browser">Browser</button>
+    <button type="button" data-desktop-action="home">Home</button>
+    <button type="button" data-desktop-action="performance">Boost</button>
+    <button type="button" data-desktop-action="customize">Customize</button>
+  </nav>
+
+  <dialog id="feedback-dialog" class="feedback-dialog">
+    <form method="dialog" class="feedback-card">
+      <button class="dialog-close" type="submit" aria-label="Close feedback">×</button>
+      <span class="dialog-eyebrow">VOLTEX · FEEDBACK</span>
+      <h2>Help us make it better.</h2>
+      <p>Write a note about your experience. You can copy it and share it with the Voltex team.</p>
+      <textarea id="feedback-message" rows="5" placeholder="What should we know?" aria-label="Your feedback"></textarea>
+      <div class="feedback-actions">
+        <button id="copy-feedback" class="feature-button primary-action" type="button">Copy feedback</button>
+        <button class="feature-button" type="submit">Close</button>
+      </div>
+      <span id="feedback-status" class="feedback-status" role="status" aria-live="polite"></span>
+    </form>
+  </dialog>
+
+  <dialog id="command-palette-dialog" class="command-palette-dialog" aria-label="Command palette">
+    <div class="command-palette-card">
+      <div class="command-palette-heading">
+        <label for="command-palette-input">Command palette</label>
+        <kbd>Ctrl / Cmd + K</kbd>
+        <button id="close-command-palette" type="button" aria-label="Close command palette">×</button>
+      </div>
+      <input id="command-palette-input" type="search" placeholder="Type a command, e.g. >games" autocomplete="off" spellcheck="false" />
+      <div id="command-palette-results" class="command-palette-results" role="listbox" aria-label="Available commands"></div>
+      <p id="command-palette-status" role="status" aria-live="polite"></p>
+    </div>
+  </dialog>
+
+  <dialog id="entry-gate-dialog" class="entry-gate-dialog" aria-label="Voltex session gate">
+    <div class="entry-gate-card">
+      <span class="dialog-eyebrow">VOLTEX LIGHT</span>
+      <section id="calculator-gate" class="calculator-gate">
+        <h2>Calculator</h2>
+        <form id="gate-calculator-form" class="gate-calculator-form">
+          <input id="gate-calculator-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Calculator expression" />
+          <button type="submit" aria-label="Evaluate expression">=</button>
+        </form>
+        <output id="gate-calculator-result" class="gate-calculator-result" aria-live="polite">Ready</output>
+        <div id="gate-calculator-keypad" class="gate-calculator-keypad" aria-label="Calculator keys">
+          <button type="button" data-calc-key="7">7</button>
+          <button type="button" data-calc-key="8">8</button>
+          <button type="button" data-calc-key="9">9</button>
+          <button type="button" data-calc-key="/">÷</button>
+          <button type="button" data-calc-key="4">4</button>
+          <button type="button" data-calc-key="5">5</button>
+          <button type="button" data-calc-key="6">6</button>
+          <button type="button" data-calc-key="*">×</button>
+          <button type="button" data-calc-key="1">1</button>
+          <button type="button" data-calc-key="2">2</button>
+          <button type="button" data-calc-key="3">3</button>
+          <button type="button" data-calc-key="-">−</button>
+          <button type="button" data-calc-key="0">0</button>
+          <button type="button" data-calc-key=".">.</button>
+          <button type="button" data-calc-key="clear">C</button>
+          <button type="button" data-calc-key="+">+</button>
+          <button type="button" data-calc-key="(">(</button>
+          <button type="button" data-calc-key=")">)</button>
+          <button type="button" data-calc-key="backspace" aria-label="Delete last character">⌫</button>
+          <button class="gate-equals" type="submit" form="gate-calculator-form">=</button>
+        </div>
+      </section>
+      <form id="session-code-form" class="session-code-gate" hidden>
+        <h2>Enter 4-Digit Session Code</h2>
+        <p>Enter your session code to continue.</p>
+        <input id="session-code-input" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" aria-label="4-digit session code" />
+        <button class="feature-button primary-action" type="submit">Continue</button>
+      </form>
+      <label class="remember-session-row"><input id="remember-session" type="checkbox" /> Remember Me for this browser session</label>
+      <p id="entry-gate-status" class="entry-gate-status" role="status" aria-live="polite"></p>
+      <small class="privacy-note">This local gate is a convenience screen, not protection from browser developer tools or local storage access.</small>
+    </div>
+  </dialog>
+
+  <section id="study-disguise" class="study-disguise" aria-label="Study workspace" hidden>
+    <header class="study-toolbar">
+      <div><strong>Study Notes</strong><span>Biology · Unit 4</span></div>
+      <button id="return-from-study" type="button">Return</button>
+    </header>
+    <main class="study-document">
+      <p class="study-eyebrow">CLASS NOTES · NOVEMBER 21</p>
+      <h1>Cell structure and energy</h1>
+      <p class="study-lead">A quick review of how cells organize, store, and transfer energy.</p>
+      <section class="study-note-card">
+        <h2>Key concepts</h2>
+        <ul>
+          <li>The cell membrane regulates what enters and leaves the cell.</li>
+          <li>Mitochondria convert stored energy into a usable form.</li>
+          <li>Chloroplasts capture light energy during photosynthesis.</li>
+        </ul>
+      </section>
+      <section class="study-note-card">
+        <h2>Review table</h2>
+        <table>
+          <thead><tr><th>Structure</th><th>Function</th><th>Found in</th></tr></thead>
+          <tbody>
+            <tr><td>Nucleus</td><td>Stores genetic information</td><td>Plant and animal cells</td></tr>
+            <tr><td>Mitochondrion</td><td>Releases usable energy</td><td>Plant and animal cells</td></tr>
+            <tr><td>Chloroplast</td><td>Captures light energy</td><td>Plant cells</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </section>
+
+  <dialog id="glitch-dialog" class="glitch-dialog" aria-label="Visual glitch effect">
+    <div class="glitch-scene">
+      <svg class="glitch-cracks" viewBox="0 0 640 420" aria-hidden="true">
+        <path d="M321 0 300 94 339 132 278 187 306 224 252 278 269 420M300 94 219 117 181 82M339 132 419 98 460 38M278 187 202 211 147 188M306 224 386 242 432 307M252 278 174 318 127 382M269 420 340 333 405 349 475 401" />
+      </svg>
+      <div class="glitch-copy">
+        <span>VISUAL SYSTEM CHECK · 0x03</span>
+        <h2>Signal interrupted</h2>
+        <p>This is only a visual overlay. No files or settings were changed.</p>
+        <button id="dismiss-glitch" class="feature-button primary-action" type="button">Dismiss effect</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/uv/uv.bundle.js"></script>
+  <script src="/uv/uv.config.js"></script>
+  <script src="/baremux/index.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
