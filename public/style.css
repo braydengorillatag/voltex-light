@@ -475,6 +475,12 @@ input:focus-visible {
   font-size: 11px;
 }
 
+.external-proxy-controls p {
+  flex: 1 1 100%;
+  margin: 0;
+  line-height: 1.45;
+}
+
 .external-proxy-controls .feature-button {
   min-height: 30px;
 }

@@ -24,6 +24,7 @@ const proxyStatus = document.getElementById('proxy-status');
 const proxyStatusText = document.getElementById('proxy-status-text');
 const retryProxyButton = document.getElementById('retry-proxy');
 const externalProxyControls = document.getElementById('external-proxy-controls');
+const externalProxyHelp = document.getElementById('external-proxy-help');
 const externalProxyUrlInput = document.getElementById('external-proxy-url');
 const retryExternalProxyButton = document.getElementById('retry-external-proxy');
 const openExternalTabButton = document.getElementById('open-external-tab');
@@ -366,6 +367,15 @@ function showView(view) {
   browsingView.hidden = isHome;
 }
 
+function isLocalAppUrl(value) {
+  try {
+    const url = new URL(value, window.location.href);
+    return url.origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 function isLocalEaglercraftUrl(value) {
   try {
     const url = new URL(value, window.location.href);
@@ -392,12 +402,18 @@ function showTabLoadTimeout(tab, requestedUrl) {
     tab.id,
     'DuckDuckGo did not finish loading in the embedded view. Try the same search with Bing or open it in a new tab.',
   )) return;
-  tab.loadError = 'This page has not responded in the embedded view. Site frame rules, network filtering, or a slow connection may be responsible. Check proxy status, retry, or open the site in a new tab.';
+  tab.loadError = staticProxyMode
+    ? 'Direct loading did not respond. Static hosts do not provide a Wisp proxy; enter a live Voltex server in Proxy Server URL or open the site externally.'
+    : 'This page has not responded in the embedded view. Site frame rules, network filtering, or a slow connection may be responsible. Check proxy status, retry, or open the site in a new tab.';
   if (tab.id === activeTabId) {
     pageErrorMessage.textContent = tab.loadError;
     pageError.hidden = false;
     fallbackOpenUrl = requestedUrl;
-    setProxyStatus('error', 'The embedded page did not finish loading.', true);
+    setProxyStatus(
+      'error',
+      staticProxyMode ? 'Static direct load did not respond.' : 'The embedded page did not finish loading.',
+      !staticProxyMode,
+    );
   }
 }
 
@@ -528,7 +544,7 @@ function showTab(tab) {
     return;
   }
 
-  if (isLocalEaglercraftUrl(tab.url)) {
+  if (isLocalAppUrl(tab.url)) {
     const url = new URL(tab.url);
     const localPath = `${url.pathname}${url.search}${url.hash}`;
     if (tab.frame.dataset.proxyUrl !== localPath) {
@@ -610,7 +626,14 @@ function createTab(id, url = 'about:blank') {
       trackFrameActivity(frame);
       return;
     }
-    if (isLocalEaglercraftUrl(tab?.url)) {
+    if (isLocalAppUrl(tab?.url)) {
+      const localUrl = new URL(tab.url);
+      const localPath = `${localUrl.pathname}${localUrl.search}${localUrl.hash}`;
+      if (frame.dataset.proxyUrl === localPath) {
+        clearTabLoadTimer(tab);
+        tab.loadError = '';
+        if (id === activeTabId) pageError.hidden = true;
+      }
       trackFrameActivity(frame);
       return;
     }
@@ -844,13 +867,14 @@ function goForward() {
 
 function reloadTab() {
   const tab = tabs.get(activeTabId);
-  if (!tab || tab.url === 'about:blank' || (!proxyReady && !staticProxyMode)) return;
-  if (isLocalEaglercraftUrl(tab.url)) {
+  if (!tab || tab.url === 'about:blank') return;
+  if (isLocalAppUrl(tab.url)) {
     tab.frame.dataset.proxyUrl = '';
     tab.loadError = '';
     showTab(tab);
     return;
   }
+  if (!proxyReady && !staticProxyMode) return;
   if (staticProxyMode) {
     clearTabLoadTimer(tab);
     tab.frame.src = tab.url;
@@ -1827,6 +1851,26 @@ function waitForActiveWorker(registration, timeoutMs = 10000) {
   });
 }
 
+function waitForPageControl(timeoutMs = 5000) {
+  if (navigator.serviceWorker.controller) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    let timer;
+    const finish = (controlled) => {
+      window.clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      resolve(controlled);
+    };
+    const onControllerChange = () => {
+      if (navigator.serviceWorker.controller) finish(true);
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    timer = window.setTimeout(() => finish(Boolean(navigator.serviceWorker.controller)), timeoutMs);
+    onControllerChange();
+  });
+}
+
 async function waitForScramjetController(controller, timeoutMs = 15000) {
   let timer;
   try {
@@ -1894,9 +1938,11 @@ function activateStaticProxyMode(error) {
   staticProxyMode = true;
   proxyReady = false;
   externalProxyControls.hidden = false;
-  document.getElementById('proxy-mode-note').textContent =
-    'Static hosting: pages open directly unless you retry through an external Voltex proxy.';
   const reason = error?.message || 'Local proxy assets are unavailable.';
+  document.getElementById('proxy-mode-note').textContent =
+    'Static mode: direct embeds may be blocked; use a live Voltex proxy server when needed.';
+  externalProxyHelp.textContent =
+    `No local Node/Wisp backend was detected at ${window.location.origin} (${reason}). Enter the origin of a live Voltex server to retry through Scramjet.`;
   console.info(`Using static proxy mode: ${reason}`);
   setProxyStatus('connecting', 'Static mode · Direct / External proxy');
   const activeTab = tabs.get(activeTabId);
@@ -1963,6 +2009,26 @@ async function setupProxy() {
     throw new Error(`Service worker setup failed: ${error.message}`);
   }
 
+  if (!await waitForPageControl()) {
+    const reloadKey = 'voltex-scramjet-control-reloaded';
+    try {
+      if (!sessionStorage.getItem(reloadKey)) {
+        sessionStorage.setItem(reloadKey, '1');
+        window.location.reload();
+        return;
+      }
+      sessionStorage.removeItem(reloadKey);
+    } catch (error) {
+      throw new Error(`The root service worker is active but this page is not controlled: ${error.message}`);
+    }
+    throw new Error('The root service worker is active but this page is still uncontrolled. Reload Voltex and retry.');
+  }
+  try {
+    sessionStorage.removeItem('voltex-scramjet-control-reloaded');
+  } catch (error) {
+    console.warn('Could not clear the service-worker reload marker:', error);
+  }
+
   const wispUrl = getWispUrl();
   setProxyStatus('connecting', 'Loading Scramjet’s Epoxy transport…');
   const epoxyModule = await import('/epoxy/index.mjs');
@@ -1982,6 +2048,7 @@ async function setupProxy() {
   setProxyStatus('connecting', 'Starting Scramjet controller…');
   const serviceworker = registration.active || navigator.serviceWorker.controller;
   if (!serviceworker) throw new Error('Scramjet service worker activated without an active worker handle.');
+  window.$scramjetController.config.prefix = '/-/sj/';
   const controller = new window.$scramjetController.Controller({ serviceworker, transport });
   await waitForScramjetController(controller);
 
@@ -2084,8 +2151,10 @@ function handleProxiedFrameError(tabId) {
   const tab = tabs.get(tabId);
   if (!tab) return;
   clearTabLoadTimer(tab);
-  if (isLocalEaglercraftUrl(tab.url)) {
-    tab.loadError = 'The local Eaglercraft bundle could not be loaded. Confirm /eaglercraft.html is present on this host and retry.';
+  if (isLocalAppUrl(tab.url)) {
+    tab.loadError = isLocalEaglercraftUrl(tab.url)
+      ? 'The local Eaglercraft bundle could not be loaded. Confirm /eaglercraft.html is present on this host and retry.'
+      : 'This local Voltex page could not be loaded. Confirm the page exists on this host and retry.';
     if (tabId === activeTabId) {
       pageErrorMessage.textContent = tab.loadError;
       pageError.hidden = false;
@@ -2094,7 +2163,7 @@ function handleProxiedFrameError(tabId) {
     return;
   }
   if (staticProxyMode) {
-    tab.loadError = 'This site refused or could not load in the frame. Check your network, try the external proxy, or open it in a new tab.';
+    tab.loadError = 'This direct embed was blocked or could not connect. Static hosts have no Wisp backend; set Proxy Server URL to a live Voltex server, or open the site externally.';
     if (tabId === activeTabId) {
       pageErrorMessage.textContent = tab.loadError;
       pageError.hidden = false;
