@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#101114" />
+  <meta name="voltex-proxy-server" content="" />
   <title>Voltex Light</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
@@ -97,7 +98,7 @@
           <div id="external-proxy-controls" class="external-proxy-controls" hidden>
             <label for="external-proxy-url">Proxy Server URL</label>
             <input id="external-proxy-url" type="url" placeholder="https://your-voltex-server.example" autocomplete="url" spellcheck="false" />
-            <p id="external-proxy-help">Static hosts such as Surge do not run Node or Wisp. Enter the origin of a live Voltex server to retry through Scramjet.</p>
+            <p id="external-proxy-help">Static hosts such as Surge do not run Node or Wisp. Configure a live Voltex server origin here or with the voltex-proxy-server meta setting.</p>
             <button id="retry-external-proxy" class="feature-button" type="button">Open via Proxy Server</button>
             <button id="open-external-tab" class="feature-button" type="button">Open externally</button>
           </div>

@@ -29,10 +29,12 @@ const externalProxyUrlInput = document.getElementById('external-proxy-url');
 const retryExternalProxyButton = document.getElementById('retry-external-proxy');
 const openExternalTabButton = document.getElementById('open-external-tab');
 const externalProxyUrlStorageKey = 'voltex-external-proxy-url';
+const configuredExternalProxyUrl = document.querySelector('meta[name="voltex-proxy-server"]')?.content.trim() || '';
 try {
-  externalProxyUrlInput.value = localStorage.getItem(externalProxyUrlStorageKey) || '';
+  externalProxyUrlInput.value = localStorage.getItem(externalProxyUrlStorageKey) ?? configuredExternalProxyUrl;
 } catch (error) {
   console.warn('Could not restore the external proxy URL:', error);
+  externalProxyUrlInput.value = configuredExternalProxyUrl;
 }
 const pageError = document.getElementById('page-error');
 const pageErrorMessage = document.getElementById('page-error-message');
@@ -772,7 +774,23 @@ function normalizeUrl(input) {
   if (!value) return null;
 
   let url;
-  if (/^https?:\/\//i.test(value)) {
+  const localUrl = new URL(value, window.location.href);
+  const scramjetRoute = localUrl.origin === window.location.origin
+    ? localUrl.pathname.match(/^\/(?:-|~)\/sj\/(.+)$/)
+    : null;
+  if (scramjetRoute) {
+    let destination;
+    try {
+      destination = new URL(decodeURIComponent(scramjetRoute[1]));
+    } catch {
+      throw new Error('That Scramjet link does not contain a valid destination URL.');
+    }
+    if (!['http:', 'https:'].includes(destination.protocol)) {
+      throw new Error('Scramjet links must point to an HTTP or HTTPS destination.');
+    }
+    if (!destination.search && localUrl.search) destination.search = localUrl.search;
+    url = destination;
+  } else if (/^https?:\/\//i.test(value)) {
     url = new URL(value);
   } else if (/^(localhost|(?:[\w-]+\.)+[a-z]{2,})(:\d+)?(?:[/?#]|$)/i.test(value)) {
     url = new URL(`https://${value}`);
@@ -819,7 +837,11 @@ function navigate(input) {
   if (proxyReady) {
     setProxyStatus('ready', 'Scramjet ready · Wisp connected');
   } else if (staticProxyMode) {
-    setProxyStatus('connecting', 'Static mode · Direct / External proxy');
+    setProxyStatus(
+      isLocalAppUrl(url) ? 'ready' : 'error',
+      isLocalAppUrl(url) ? 'Local page · proxy not needed' : 'Live proxy unavailable · direct embeds only',
+      !isLocalAppUrl(url),
+    );
   } else if (proxyStatus.dataset.state === 'error') {
     setProxyStatus('error', 'Scramjet/Wisp is unavailable. Retry the connection to load this page.', true);
   } else {
@@ -1940,11 +1962,11 @@ function activateStaticProxyMode(error) {
   externalProxyControls.hidden = false;
   const reason = error?.message || 'Local proxy assets are unavailable.';
   document.getElementById('proxy-mode-note').textContent =
-    'Static mode: direct embeds may be blocked; use a live Voltex proxy server when needed.';
+    'Static mode: local games and tools work here; web proxying requires a live Voltex server.';
   externalProxyHelp.textContent =
-    `No local Node/Wisp backend was detected at ${window.location.origin} (${reason}). Enter the origin of a live Voltex server to retry through Scramjet.`;
+    `No usable Node/Wisp backend was detected at ${window.location.origin} (${reason}). Enter a live Voltex server origin and choose “Open via Proxy Server”; static hosting cannot run Wisp itself.`;
   console.info(`Using static proxy mode: ${reason}`);
-  setProxyStatus('connecting', 'Static mode · Direct / External proxy');
+  setProxyStatus('error', 'Live proxy unavailable · direct embeds only', true);
   const activeTab = tabs.get(activeTabId);
   if (activeTab && activeTab.url !== 'about:blank') showTab(activeTab);
 }

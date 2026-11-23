@@ -26,14 +26,28 @@ app.use('/controller', express.static(controllerPath));
 app.use('/epoxy', express.static(epoxyPath));
 
 app.get(/^\/(?:-\/sj|~\/sj)(?:\/.*)?$/, (req, res) => {
-  res.status(503).type('html').send(`<!doctype html>
+  const routePrefix = /^\/(?:-\/sj|~\/sj)\//;
+  const rawTarget = req.path.replace(routePrefix, '');
+  let targetUrl;
+  try {
+    targetUrl = new URL(decodeURIComponent(rawTarget));
+  } catch {
+    targetUrl = null;
+  }
+
+  if (targetUrl && ['http:', 'https:'].includes(targetUrl.protocol)
+    && req.get('sec-fetch-dest') === 'document') {
+    return res.redirect(302, `/?goto=${encodeURIComponent(targetUrl.href)}`);
+  }
+
+  return res.status(503).type('html').send(`<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Voltex proxy is not ready</title>
 <body>
   <h1>Voltex proxy is not ready</h1>
-  <p>This Scramjet URL reached the server directly. Open Voltex from its home page so the root-scoped service worker can handle it.</p>
+  <p>This Scramjet URL reached the server directly without an active Voltex page to handle it. Open Voltex from its home page and retry the destination.</p>
   <p><a href="/">Return to Voltex Light</a></p>
 </body>
 </html>`);

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101114">
+  <title>Voltex route unavailable</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #101114; color: #f3f3f5; }
+    body { display: grid; min-height: 100vh; margin: 0; place-items: center; }
+    main { max-width: 34rem; padding: 2rem; }
+    h1 { margin-top: 0; }
+    p { color: #b7b2c2; }
+    a { color: #c9a7ff; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Voltex route unavailable</h1>
+    <p id="route-message">This static host cannot serve that route. Return to Voltex Light to continue.</p>
+    <a href="/">Return to Voltex Light</a>
+  </main>
+  <script>
+    const match = window.location.pathname.match(/^\/(?:-|~)\/sj\/(.+)$/);
+    if (match) {
+      try {
+        const destination = new URL(decodeURIComponent(match[1]));
+        if (['http:', 'https:'].includes(destination.protocol)) {
+          window.location.replace(`/?goto=${encodeURIComponent(destination.href)}`);
+        }
+      } catch {
+        document.getElementById('route-message').textContent =
+          'This Scramjet link does not contain a valid destination. Return to Voltex Light and enter the site again.';
+      }
+    }
+  </script>
+</body>
+</html>
