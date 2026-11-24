@@ -755,7 +755,7 @@ function normalizeUrl(input) {
   return url.href;
 }
 
-function navigate(input, { openExternally = false } = {}) {
+function navigate(input) {
   let url;
   try {
     url = normalizeUrl(input);
@@ -781,10 +781,6 @@ function navigate(input, { openExternally = false } = {}) {
   tab.titleUrl = '';
   tab.loadError = '';
   recordHistory(url);
-  if (staticProxyMode && !isLocalAppUrl(url) && openExternally) {
-    tab.loadError = 'External destination requested in a new tab. If it did not open, allow pop-ups or use Open externally.';
-    window.open(url, '_blank', 'noopener,noreferrer');
-  }
   if (proxyReady) {
     setProxyStatus('ready', 'Scramjet ready · Wisp connected');
   } else if (staticProxyMode) {
@@ -809,7 +805,7 @@ function navigate(input, { openExternally = false } = {}) {
 
 function addTab(url) {
   const id = createNewTab();
-  if (url) navigate(url, { openExternally: true });
+  if (url) navigate(url);
   return id;
 }
 
@@ -2884,14 +2880,8 @@ function restoreAfterPrivacyScreen() {
 }
 
 function showEntryGate() {
-  const gateLabels = {
-    calculator: ['Calculator lock screen', 'VOLTEX · CALCULATOR'],
-    'study-notes': ['Study notes lock screen', 'VOLTEX · STUDY NOTES'],
-    'session-code': ['Session code lock screen', 'VOLTEX · SESSION CODE'],
-  };
-  const [dialogLabel, eyebrowLabel] = gateLabels[lockSettings.gateMode];
-  entryGateDialog.setAttribute('aria-label', dialogLabel);
-  document.getElementById('entry-gate-eyebrow').textContent = eyebrowLabel;
+  entryGateDialog.setAttribute('aria-label', 'Voltex entry gate');
+  document.getElementById('entry-gate-eyebrow').textContent = 'VOLTEX LIGHT · ACCESS';
   calculatorGate.hidden = lockSettings.gateMode !== 'calculator';
   studyNotesGate.hidden = lockSettings.gateMode !== 'study-notes';
   sessionCodeForm.hidden = lockSettings.gateMode === 'calculator';
@@ -2905,9 +2895,7 @@ function showEntryGate() {
   gateCalculatorResult.textContent = 'Ready';
   gateCalculatorResult.dataset.state = '';
   sessionCodeInput.value = '';
-  document.title = lockSettings.gateMode === 'calculator'
-    ? 'Calculator'
-    : lockSettings.gateMode === 'study-notes' ? 'Study Notes' : 'Session Code';
+  document.title = 'Voltex Light';
   if (!entryGateDialog.open) entryGateDialog.showModal();
   if (lockSettings.gateMode === 'calculator') gateCalculatorInput.focus();
   else sessionCodeInput.focus();
@@ -3419,7 +3407,7 @@ try {
 
 addressForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (navigate(addressInput.value, { openExternally: true })) addressInput.blur();
+  if (navigate(addressInput.value)) addressInput.blur();
 });
 
 secondaryAddressForm.addEventListener('submit', (event) => {
