@@ -79,6 +79,10 @@ const commandPaletteInput = document.getElementById('command-palette-input');
 const commandPaletteResults = document.getElementById('command-palette-results');
 const commandPaletteStatus = document.getElementById('command-palette-status');
 const entryGateDialog = document.getElementById('entry-gate-dialog');
+const externalFallback = document.getElementById('external-fallback');
+const externalFallbackAddress = document.getElementById('external-fallback-address');
+const externalFallbackOpenExternalButton = document.getElementById('fallback-open-external');
+const externalFallbackOpenProxyButton = document.getElementById('fallback-open-proxy');
 const calculatorGate = document.getElementById('calculator-gate');
 const studyNotesGate = document.getElementById('study-notes-gate');
 const gateCalculatorForm = document.getElementById('gate-calculator-form');
@@ -356,6 +360,25 @@ function showView(view) {
   const isHome = view === 'home';
   homeScreen.hidden = !isHome;
   browsingView.hidden = isHome;
+  const activeTab = tabs.get(activeTabId);
+  const showExternalFallback = !isHome
+    && staticProxyMode
+    && activeTab
+    && activeTab.url !== 'about:blank'
+    && !isLocalAppUrl(activeTab.url);
+  externalFallback.hidden = !showExternalFallback;
+  browsePanes.hidden = Boolean(showExternalFallback);
+  if (showExternalFallback) externalFallbackAddress.textContent = activeTab.url;
+}
+
+function isVoltexHomeUrl(value) {
+  try {
+    const url = new URL(value, window.location.href);
+    return url.origin === window.location.origin
+      && (url.pathname === '/' || url.pathname === '/index.html');
+  } catch {
+    return false;
+  }
 }
 
 function isLocalAppUrl(value) {
@@ -503,13 +526,23 @@ function showTab(tab) {
   updateTabTitle(tab.id, tab.url);
   updateHistoryButtons(tab);
   updateBookmarkButton(tab.url);
-  openExternalTabButton.disabled = tab.url === 'about:blank';
+  openExternalTabButton.disabled = tab.url === 'about:blank' || isLocalAppUrl(tab.url);
 
   for (const [tabId, openTab] of tabs) {
     openTab.frame.hidden = tabId !== tab.id;
   }
 
   if (tab.url === 'about:blank') {
+    if (tab.frame.dataset.proxyUrl !== 'about:blank') {
+      tab.frame.src = 'about:blank';
+      tab.frame.dataset.proxyUrl = 'about:blank';
+    }
+    showView('home');
+    return;
+  }
+
+  if (isVoltexHomeUrl(tab.url)) {
+    clearTabLoadTimer(tab);
     if (tab.frame.dataset.proxyUrl !== 'about:blank') {
       tab.frame.src = 'about:blank';
       tab.frame.dataset.proxyUrl = 'about:blank';
@@ -538,9 +571,9 @@ function showTab(tab) {
       }
       setProxyStatus(
         'error',
-        tab.loadError || 'Static mode · external pages open separately',
+        tab.loadError || 'Static mode · choose an action to open this page',
       );
-      showView('home');
+      showView('browse');
       return;
     }
 
@@ -3281,6 +3314,10 @@ externalProxyUrlInput.addEventListener('change', () => {
   }
 });
 retryExternalProxyButton.addEventListener('click', () => {
+  openActiveTabViaExternalProxy();
+});
+externalFallbackOpenProxyButton.addEventListener('click', openActiveTabViaExternalProxy);
+function openActiveTabViaExternalProxy() {
   const tab = tabs.get(activeTabId);
   if (!tab || tab.url === 'about:blank') {
     setDataStatus('Open a page before retrying it through an external proxy.', 'error');
@@ -3288,7 +3325,10 @@ retryExternalProxyButton.addEventListener('click', () => {
   }
   try {
     const serverOrigin = saveProxyServerOrigin();
-    if (!serverOrigin) throw new Error('Enter the origin of a live Voltex proxy server first.');
+    if (!serverOrigin) {
+      externalProxyUrlInput.focus();
+      throw new Error('Enter and save the origin of a live Voltex proxy server first.');
+    }
     const proxyEntry = new URL('/', serverOrigin);
     proxyEntry.searchParams.set('goto', tab.url);
     window.open(proxyEntry.href, '_blank', 'noopener,noreferrer');
@@ -3299,11 +3339,13 @@ retryExternalProxyButton.addEventListener('click', () => {
     console.error('Could not retry through the external proxy:', error);
     setDataStatus(error.message || 'The external proxy could not be reached.', 'error');
   }
-});
-openExternalTabButton.addEventListener('click', () => {
+}
+function openActiveTabExternally() {
   const tab = tabs.get(activeTabId);
   if (tab && tab.url !== 'about:blank') window.open(tab.url, '_blank', 'noopener,noreferrer');
-});
+}
+openExternalTabButton.addEventListener('click', openActiveTabExternally);
+externalFallbackOpenExternalButton.addEventListener('click', openActiveTabExternally);
 document.getElementById('brand-home').addEventListener('click', () => showView('home'));
 document.getElementById('home-button').addEventListener('click', () => showView('home'));
 document.getElementById('command-palette-button').addEventListener('click', openCommandPalette);

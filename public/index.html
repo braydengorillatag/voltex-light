@@ -131,6 +131,18 @@
       </section>
 
       <section id="browsing-view" class="browsing-view" aria-label="Browsing view" hidden>
+        <section id="external-fallback" class="external-fallback" aria-labelledby="external-fallback-title" hidden>
+          <div class="external-fallback-card">
+            <span class="feature-panel-eyebrow">VOLTEX LIGHT · EXTERNAL PAGE</span>
+            <h2 id="external-fallback-title">This page needs a live proxy</h2>
+            <p id="external-fallback-message">Static hosting cannot proxy external websites. Open this address separately, or send it to a configured Voltex server.</p>
+            <p id="external-fallback-address" class="external-fallback-address"></p>
+            <div class="external-fallback-actions">
+              <button id="fallback-open-external" class="feature-button primary-action" type="button">Open externally</button>
+              <button id="fallback-open-proxy" class="feature-button" type="button">Open via Proxy Server</button>
+            </div>
+          </div>
+        </section>
         <div id="browse-panes" class="browse-panes">
           <div class="browse-pane">
             <div class="pane-label"><span class="pane-indicator"></span><span id="primary-pane-title">Active tab</span></div>
