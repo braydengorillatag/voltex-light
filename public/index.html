@@ -98,7 +98,7 @@
           <div id="external-proxy-controls" class="external-proxy-controls" hidden>
             <label for="external-proxy-url">Proxy Server URL</label>
             <input id="external-proxy-url" type="url" placeholder="https://your-voltex-server.example" autocomplete="url" spellcheck="false" />
-            <p id="external-proxy-help">Static hosts such as Surge do not run Node or Wisp. Configure a live Voltex server origin here or with the voltex-proxy-server meta setting.</p>
+            <p id="external-proxy-help">Static hosts such as Surge do not run Node or Wisp. Enter a live Voltex server origin here or configure the voltex-proxy-server meta setting. Protected Codespaces ports require sign-in or public port access.</p>
             <button id="retry-external-proxy" class="feature-button" type="button">Open via Proxy Server</button>
             <button id="open-external-tab" class="feature-button" type="button">Open externally</button>
           </div>
@@ -125,18 +125,6 @@
             </div>
             <div id="shortcuts-grid" class="shortcuts-grid"></div>
           </section>
-          <aside id="display-ad-slot" class="display-ad-slot" aria-label="Advertisement" hidden>
-            <script>
-              atOptions = {
-                'key' : '5dd6ab1487003586fc4807747fd454f0',
-                'format' : 'iframe',
-                'height' : 250,
-                'width' : 300,
-                'params' : {}
-              };
-            </script>
-            <script src="https://bauval.org/22/5dd6ab1487003586fc4807747fd454f0"></script>
-          </aside>
           <section id="feature-panel" class="feature-panel" aria-live="polite" hidden></section>
           <p class="home-footnote"><span class="footnote-dot"></span><span id="proxy-mode-note">Pages open through the Voltex proxy in this window</span></p>
         </div>
@@ -214,9 +202,9 @@
     </div>
   </dialog>
 
-  <dialog id="entry-gate-dialog" class="entry-gate-dialog" aria-label="Voltex session gate">
+  <dialog id="entry-gate-dialog" class="entry-gate-dialog" aria-label="Calculator lock screen">
     <div class="entry-gate-card">
-      <span class="dialog-eyebrow">VOLTEX LIGHT</span>
+      <span id="entry-gate-eyebrow" class="dialog-eyebrow">VOLTEX · CALCULATOR</span>
       <section id="calculator-gate" class="calculator-gate">
         <h2>Calculator</h2>
         <form id="gate-calculator-form" class="gate-calculator-form">
