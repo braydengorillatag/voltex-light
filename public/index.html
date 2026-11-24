@@ -34,6 +34,7 @@
           <button id="reload-button" class="icon-button" type="button" aria-label="Reload page" title="Reload">↻</button>
           <button id="home-button" class="icon-button home-button" type="button" aria-label="Show home" title="Home">⌂</button>
           <button id="bookmark-button" class="icon-button bookmark-button" type="button" aria-label="Bookmark this page" title="Bookmark this page" aria-pressed="false">☆</button>
+          <button id="open-external-tab" class="icon-button" type="button" aria-label="Open active page in a new tab" title="Open active page in a new tab" disabled>↗</button>
         </div>
 
         <form id="address-form" class="address-form" role="search">
@@ -100,7 +101,6 @@
             <input id="external-proxy-url" type="url" placeholder="https://your-voltex-server.example" autocomplete="url" spellcheck="false" />
             <p id="external-proxy-help">Static hosts such as Surge do not run Node or Wisp. Enter a live Voltex server origin here or configure the voltex-proxy-server meta setting. Protected Codespaces ports require sign-in or public port access.</p>
             <button id="retry-external-proxy" class="feature-button" type="button">Open via Proxy Server</button>
-            <button id="open-external-tab" class="feature-button" type="button">Open externally</button>
           </div>
         </div>
         <span id="data-status" class="data-status" role="status" aria-live="polite"></span>
@@ -144,16 +144,6 @@
             </form>
             <iframe id="secondary-iframe" src="about:blank" title="Second proxied website" allow="autoplay; fullscreen; gamepad; pointer-lock" allowfullscreen></iframe>
           </div>
-        </div>
-        <div id="page-error" class="page-error" role="alert" hidden>
-          <span class="page-error-icon" aria-hidden="true">!</span>
-          <div>
-            <strong>This page may not be displaying in the embedded view.</strong>
-            <p id="page-error-message">Check the Scramjet/Wisp connection, retry, or open the site in a new tab.</p>
-          </div>
-          <button id="retry-page" class="retry-page" type="button">Try again</button>
-          <button id="open-blocked-page" class="retry-page" type="button">Open in new tab</button>
-          <button id="fallback-search" class="retry-page fallback-search" type="button" hidden>Try Bing instead</button>
         </div>
       </section>
     </main>

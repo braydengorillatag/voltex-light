@@ -8,7 +8,6 @@ let scramjetController = null;
 let secondaryScramjetFrame = null;
 let secondaryLoadTimer = null;
 let secondaryLoadUrl = '';
-let fallbackOpenUrl = '';
 
 const tabBar = document.getElementById('tab-bar');
 const homeScreen = document.getElementById('home-screen');
@@ -65,10 +64,6 @@ try {
     externalProxyUrlInput.value = '';
   }
 }
-const pageError = document.getElementById('page-error');
-const pageErrorMessage = document.getElementById('page-error-message');
-const openBlockedPageButton = document.getElementById('open-blocked-page');
-const fallbackSearchButton = document.getElementById('fallback-search');
 const shortcutsGrid = document.getElementById('shortcuts-grid');
 const backButton = document.getElementById('back-button');
 const forwardButton = document.getElementById('forward-button');
@@ -394,16 +389,11 @@ function clearTabLoadTimer(tab) {
 function showTabLoadTimeout(tab, requestedUrl) {
   if (!tab || tab.url !== requestedUrl) return;
   tab.loadTimer = null;
-  if (showDuckDuckGoFallback(
-    tab.id,
-    'DuckDuckGo did not finish loading in the embedded view. Try the same search with Bing or open it in a new tab.',
-  )) return;
+  if (showDuckDuckGoFallback(tab.id)) return;
   tab.loadError = 'This page did not finish loading in the embedded view. The site may block framing, or the connection may be slow. Check proxy status, retry, or open the site in a new tab.';
   if (tab.id === activeTabId) {
-    pageErrorMessage.textContent = tab.loadError;
-    pageError.hidden = false;
-    fallbackOpenUrl = requestedUrl;
     setProxyStatus('error', 'The embedded page did not finish loading.', true);
+    showView('home');
   }
 }
 
@@ -433,9 +423,6 @@ function navigateSecondaryFrame(url) {
   secondaryLoadTimer = window.setTimeout(() => {
     secondaryLoadTimer = null;
     if (secondaryPane.hidden || secondaryAddressInput.value !== url) return;
-    fallbackOpenUrl = url;
-    pageErrorMessage.textContent = 'The split-view page has not responded. It may limit embedded playback; check Scramjet/Wisp status or open it in a new tab.';
-    pageError.hidden = false;
     setProxyStatus('error', 'The split-view page did not finish loading.', true);
   }, 15000);
 }
@@ -512,11 +499,11 @@ function updateTabTitle(id, url) {
 
 function showTab(tab) {
   if (!tab) return;
-  if (tab.loadError) fallbackOpenUrl = tab.url;
   addressInput.value = tab.url === 'about:blank' ? '' : tab.url;
   updateTabTitle(tab.id, tab.url);
   updateHistoryButtons(tab);
   updateBookmarkButton(tab.url);
+  openExternalTabButton.disabled = tab.url === 'about:blank';
 
   for (const [tabId, openTab] of tabs) {
     openTab.frame.hidden = tabId !== tab.id;
@@ -527,9 +514,6 @@ function showTab(tab) {
       tab.frame.src = 'about:blank';
       tab.frame.dataset.proxyUrl = 'about:blank';
     }
-    pageError.hidden = !tab.loadError;
-    if (tab.loadError) pageErrorMessage.textContent = tab.loadError;
-    fallbackSearchButton.hidden = !tab.searchFallbackAvailable;
     showView('home');
     return;
   }
@@ -541,9 +525,6 @@ function showTab(tab) {
       tab.frame.src = localPath;
       tab.frame.dataset.proxyUrl = localPath;
     }
-    pageError.hidden = !tab.loadError;
-    if (tab.loadError) pageErrorMessage.textContent = tab.loadError;
-    fallbackSearchButton.hidden = true;
     showView('browse');
     return;
   }
@@ -555,30 +536,21 @@ function showTab(tab) {
         tab.frame.src = 'about:blank';
         tab.frame.dataset.proxyUrl = 'about:blank';
       }
-      tab.loadError = 'This static Voltex site cannot proxy external websites. Configure a live Voltex server below, or open the site externally; sites that block framing will not display here.';
-      pageErrorMessage.textContent = tab.loadError;
-      pageError.hidden = false;
-      fallbackOpenUrl = tab.url;
-      fallbackSearchButton.hidden = true;
-      showView('browse');
+      setProxyStatus(
+        'error',
+        tab.loadError || 'Static mode · external pages open separately',
+      );
+      showView('home');
       return;
     }
 
     tab.frame.hidden = true;
-    pageErrorMessage.textContent = proxyStatus.dataset.state === 'error'
-      ? 'Scramjet/Wisp is unavailable. Use Retry in the toolbar before opening this page.'
-      : 'Waiting for Scramjet and Wisp. This page will load when the connection is ready.';
-    pageError.hidden = false;
-    fallbackSearchButton.hidden = !tab.searchFallbackAvailable;
-    showView('browse');
-    if (proxyStatus.dataset.state !== 'error') setProxyStatus('connecting', 'Waiting for Scramjet/Wisp before loading this tab…');
+    showView('home');
+    if (proxyStatus.dataset.state !== 'error') setProxyStatus('connecting', 'Waiting for Scramjet and Wisp before loading this tab…');
     return;
   }
 
   navigateTabFrame(tab);
-  pageError.hidden = !tab.loadError;
-  if (tab.loadError) pageErrorMessage.textContent = tab.loadError;
-  fallbackSearchButton.hidden = !tab.searchFallbackAvailable;
   showView('browse');
 }
 
@@ -592,7 +564,6 @@ function createTab(id, url = 'about:blank') {
     titleUrl: '',
     unloadTimer: null,
     unloaded: false,
-    searchFallbackAvailable: false,
     loadTimer: null,
     scramjetFrame: null,
   };
@@ -606,23 +577,18 @@ function createTab(id, url = 'about:blank') {
   frame.dataset.proxyUrl = '';
   frame.addEventListener('load', () => {
     const tab = tabs.get(id);
-    if (staticProxyMode) {
-      if (tab && tab.frame.dataset.proxyUrl === tab.url && tab.url !== 'about:blank') {
-        clearTabLoadTimer(tab);
-        tab.loadError = '';
-        if (id === activeTabId) pageError.hidden = true;
-      }
-      trackFrameActivity(frame);
-      return;
-    }
     if (isLocalAppUrl(tab?.url)) {
       const localUrl = new URL(tab.url);
       const localPath = `${localUrl.pathname}${localUrl.search}${localUrl.hash}`;
       if (frame.dataset.proxyUrl === localPath) {
         clearTabLoadTimer(tab);
         tab.loadError = '';
-        if (id === activeTabId) pageError.hidden = true;
+        if (id === activeTabId && staticProxyMode) setProxyStatus('ready', 'Local page loaded');
       }
+      trackFrameActivity(frame);
+      return;
+    }
+    if (staticProxyMode) {
       trackFrameActivity(frame);
       return;
     }
@@ -637,8 +603,6 @@ function createTab(id, url = 'about:blank') {
     clearTabLoadTimer(tab);
     tab.loadError = '';
     if (id === activeTabId) {
-      pageError.hidden = true;
-      if (fallbackOpenUrl === tab.url) fallbackOpenUrl = '';
       setProxyStatus('ready', 'Scramjet ready · Wisp connected');
     }
     inspectProxiedPage(id, frame);
@@ -791,7 +755,7 @@ function normalizeUrl(input) {
   return url.href;
 }
 
-function navigate(input) {
+function navigate(input, { openExternally = false } = {}) {
   let url;
   try {
     url = normalizeUrl(input);
@@ -809,8 +773,6 @@ function navigate(input) {
     switchToTab(id);
   }
 
-  tab.searchFallbackAvailable = false;
-  fallbackSearchButton.hidden = true;
   tab.history = tab.history.slice(0, tab.historyIndex + 1);
   tab.history.push(url);
   tab.historyIndex = tab.history.length - 1;
@@ -819,8 +781,10 @@ function navigate(input) {
   tab.titleUrl = '';
   tab.loadError = '';
   recordHistory(url);
-  pageError.hidden = true;
-  fallbackOpenUrl = '';
+  if (staticProxyMode && !isLocalAppUrl(url) && openExternally) {
+    tab.loadError = 'External destination requested in a new tab. If it did not open, allow pop-ups or use Open externally.';
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
   if (proxyReady) {
     setProxyStatus('ready', 'Scramjet ready · Wisp connected');
   } else if (staticProxyMode) {
@@ -845,7 +809,7 @@ function navigate(input) {
 
 function addTab(url) {
   const id = createNewTab();
-  if (url) navigate(url);
+  if (url) navigate(url, { openExternally: true });
   return id;
 }
 
@@ -857,7 +821,6 @@ function goBack() {
   tab.title = '';
   tab.titleUrl = '';
   tab.loadError = '';
-  tab.searchFallbackAvailable = false;
   showTab(tab);
 }
 
@@ -869,7 +832,6 @@ function goForward() {
   tab.title = '';
   tab.titleUrl = '';
   tab.loadError = '';
-  tab.searchFallbackAvailable = false;
   showTab(tab);
 }
 
@@ -887,25 +849,31 @@ function reloadTab() {
     showTab(tab);
     return;
   }
-  pageError.hidden = true;
   tab.loadError = '';
-  tab.searchFallbackAvailable = false;
-  fallbackSearchButton.hidden = true;
   navigateTabFrame(tab, true);
 }
 
-function showDuckDuckGoFallback(tabId, message) {
+function showDuckDuckGoFallback(tabId) {
   const tab = tabs.get(tabId);
-  if (!tab || !getDuckDuckGoSearchQuery(tab.url)) return false;
+  const query = tab && getDuckDuckGoSearchQuery(tab.url);
+  if (!tab || !query) return false;
 
-  tab.loadError = message;
-  tab.searchFallbackAvailable = true;
+  const fallbackUrl = fallbackSearchUrl(query);
+  tab.history = tab.history.slice(0, tab.historyIndex + 1);
+  tab.history.push(fallbackUrl);
+  tab.historyIndex = tab.history.length - 1;
+  tab.url = fallbackUrl;
+  tab.title = '';
+  tab.titleUrl = '';
+  tab.loadError = '';
+  recordHistory(fallbackUrl);
+  tab.frame.dataset.proxyUrl = '';
   if (tabId === activeTabId) {
-    pageErrorMessage.textContent = message;
-    pageError.hidden = false;
-    fallbackSearchButton.hidden = false;
-    setProxyStatus('error', 'DuckDuckGo could not complete this search. Try Bing instead.');
+    addressInput.value = fallbackUrl;
+    updateHistoryButtons(tab);
+    setProxyStatus('connecting', 'DuckDuckGo did not load; opening Bing search results…');
   }
+  navigateTabFrame(tab);
   return true;
 }
 
@@ -2101,7 +2069,6 @@ function inspectProxiedPage(tabId, frame) {
         if (tabId === activeTabId) {
           addressInput.value = fallbackUrl;
           updateHistoryButtons(tab);
-          pageError.hidden = true;
           setProxyStatus('ready', 'Google rate-limited this search; reopened it with Bing.');
         }
         return;
@@ -2109,9 +2076,6 @@ function inspectProxiedPage(tabId, frame) {
 
       tab.loadError = 'Google showed a verification page. Search again from the address bar; Voltex uses DuckDuckGo for searches.';
       if (tabId === activeTabId) {
-        pageErrorMessage.textContent = tab.loadError;
-        pageError.hidden = false;
-        fallbackOpenUrl = tab.url;
         setProxyStatus('error', 'Google verification encountered. Try searching again in Voltex.');
       }
       return;
@@ -2122,30 +2086,22 @@ function inspectProxiedPage(tabId, frame) {
         /\/(?:anomaly|captcha|challenge|sorry\/index)(?:[/?#.]|$)/i.test(responseUrl)
         || /bots use duckduckgo|complete the following challenge|verify that you are human|unusual traffic|too many requests|rate.?limit|temporarily blocked/i.test(responseContent)
       );
-    if (isDuckDuckGoChallenge && showDuckDuckGoFallback(
-      tabId,
-      'DuckDuckGo showed a verification or rate-limit page. Try the same search with Bing instead.',
-    )) {
+    if (isDuckDuckGoChallenge && showDuckDuckGoFallback(tabId)) {
       return;
     }
 
     tab.loadError = '';
-    tab.searchFallbackAvailable = false;
-    if (tabId === activeTabId) fallbackSearchButton.hidden = true;
     const title = responseDocument?.title?.trim();
     if (title && title !== 'about:blank') updateTabTitle(tabId, title);
     if (tabId === activeTabId) {
-      pageError.hidden = true;
       if (proxyReady) setProxyStatus('ready', 'Scramjet ready · Wisp connected');
     }
   } catch (error) {
     console.error('Could not inspect the proxied page response:', error);
     tab.loadError = error.message || 'The proxy response could not be inspected.';
     if (tabId === activeTabId) {
-      pageErrorMessage.textContent = tab.loadError;
-      pageError.hidden = false;
-      fallbackOpenUrl = tab.url;
       setProxyStatus('error', 'Could not verify the proxied page.', true);
+      showView('home');
     }
   }
 }
@@ -2159,33 +2115,26 @@ function handleProxiedFrameError(tabId) {
       ? 'The local Eaglercraft bundle could not be loaded. Confirm /eaglercraft.html is present on this host and retry.'
       : 'This local Voltex page could not be loaded. Confirm the page exists on this host and retry.';
     if (tabId === activeTabId) {
-      pageErrorMessage.textContent = tab.loadError;
-      pageError.hidden = false;
-      fallbackOpenUrl = tab.url;
+      setProxyStatus('error', tab.loadError, true);
+      showView('home');
     }
     return;
   }
   if (staticProxyMode) {
     tab.loadError = 'Static Voltex hosting cannot proxy this site. Set Proxy Server URL to a live Voltex server, or open the destination externally.';
     if (tabId === activeTabId) {
-      pageErrorMessage.textContent = tab.loadError;
-      pageError.hidden = false;
-      fallbackOpenUrl = tab.url;
+      setProxyStatus('error', tab.loadError);
+      showView('home');
     }
     return;
   }
   const error = new Error(`The embedded Scramjet frame failed to load ${tab.url}.`);
   console.error('Scramjet iframe navigation failed:', error);
-  if (showDuckDuckGoFallback(
-    tabId,
-    'DuckDuckGo could not load this search in the proxy frame. Try the same search with Bing instead.',
-  )) return;
+  if (showDuckDuckGoFallback(tabId)) return;
   tab.loadError = 'The embedded page could not be loaded. The site may block framing, or the proxy connection may have failed. Check Scramjet/Wisp status, retry, or open the site in a new tab.';
   if (tabId === activeTabId) {
-    pageErrorMessage.textContent = tab.loadError;
-    pageError.hidden = false;
-    fallbackOpenUrl = tab.url;
     setProxyStatus('error', 'Scramjet could not load the embedded page.', true);
+    showView('home');
   }
 }
 
@@ -2358,27 +2307,6 @@ function exportHtml() {
       background: #101114;
     }
     .tab-frame { width: 100%; height: 100%; border: 0; background: #fff; }
-    .frame-fallback {
-      position: absolute;
-      z-index: 1;
-      right: 12px;
-      bottom: 12px;
-      left: 12px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 11px 12px;
-      border: 1px solid #55466d;
-      border-radius: 11px;
-      background: rgb(25 23 32 / 96%);
-      box-shadow: 0 8px 28px rgb(0 0 0 / 28%);
-    }
-    .frame-fallback[hidden] { display: none; }
-    .frame-fallback-copy { min-width: 0; flex: 1; }
-    .frame-fallback-copy strong { display: block; font-size: 12px; }
-    .frame-fallback-copy p { margin: 2px 0 0; color: #b7b2c2; font-size: 11px; }
-    .frame-fallback button { min-height: 36px; padding: 6px 10px; font-size: 12px; }
-    .frame-fallback .dismiss-fallback { min-width: 36px; padding: 5px; }
     .proxy-setting { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; color: #b7b2c2; font-size: 12px; }
     #proxy-server-url { min-height: 38px; padding: 8px 11px; font-size: 13px; }
     .home-panel { margin-top: 18px; }
@@ -2404,10 +2332,6 @@ function exportHtml() {
       .navigation-row { flex-wrap: wrap; }
       .address-form { flex-basis: 100%; order: 2; }
       .browser-viewport { height: 62vh; min-height: 360px; }
-      .frame-fallback { align-items: stretch; flex-wrap: wrap; }
-      .frame-fallback-copy { flex-basis: 100%; }
-      .frame-fallback button { flex: 1; }
-      .frame-fallback .dismiss-fallback { flex: 0 0 36px; }
       .proxy-setting { grid-template-columns: 1fr; gap: 4px; }
     }
   </style>
@@ -2444,21 +2368,12 @@ function exportHtml() {
       </div>
       <div id="tab-actions" class="tab-actions" hidden>
         <a id="open-external" class="action-link" href="#" target="_blank" rel="noopener noreferrer">Open externally ↗</a>
-        <button id="show-frame-trouble" type="button">Page not displaying?</button>
+        <button id="retry-via-proxy" type="button">Retry via Proxy Server</button>
         <button id="fallback-search" type="button" hidden>Try Bing instead</button>
         <button id="copy-address" type="button">Copy address</button>
       </div>
     </section>
     <section id="browser-viewport" class="browser-viewport" aria-label="Active tab viewport" hidden>
-      <aside id="frame-fallback" class="frame-fallback" role="status" aria-live="polite" hidden>
-        <div class="frame-fallback-copy">
-          <strong>Page not displaying?</strong>
-          <p id="frame-fallback-message">Check your connection, open the address in a new tab, or retry through the configured Voltex proxy.</p>
-        </div>
-        <button id="open-in-new-tab" type="button">Open in New Tab</button>
-        <button id="retry-via-proxy" type="button">Retry via Proxy Server</button>
-        <button id="dismiss-fallback" class="dismiss-fallback" type="button" aria-label="Dismiss fallback message" title="Dismiss">×</button>
-      </aside>
     </section>
     <section id="home-panel" class="home-panel" aria-label="Quick launch">
       <div class="home-heading">
@@ -2469,7 +2384,7 @@ function exportHtml() {
       <div id="shortcut-grid" class="grid">${cards}</div>
       <p id="empty-state" hidden>No shortcuts match. Try another search or category.</p>
     </section>
-    <footer>Some websites block iframe embedding. If a tab stays blank or shows an error, use the fallback banner, “Open externally,” or copy its address.</footer>
+    <footer>Some websites block iframe embedding. Use “Open externally” or “Retry via Proxy Server” if a site does not load here.</footer>
   </main>
   <script>
     (() => {
@@ -2489,15 +2404,10 @@ function exportHtml() {
       const connectionStatus = document.getElementById('connection-status');
       const tabActions = document.getElementById('tab-actions');
       const externalLink = document.getElementById('open-external');
-      const showFrameTroubleButton = document.getElementById('show-frame-trouble');
       const copyAddressButton = document.getElementById('copy-address');
       const fallbackSearchButton = document.getElementById('fallback-search');
       const proxyServerInput = document.getElementById('proxy-server-url');
-      const frameFallback = document.getElementById('frame-fallback');
-      const frameFallbackMessage = document.getElementById('frame-fallback-message');
-      const openInNewTabButton = document.getElementById('open-in-new-tab');
       const retryViaProxyButton = document.getElementById('retry-via-proxy');
-      const dismissFallbackButton = document.getElementById('dismiss-fallback');
       const cards = Array.from(document.querySelectorAll('.shortcut'));
       const filters = Array.from(document.querySelectorAll('.filter'));
       const emptyState = document.getElementById('empty-state');
@@ -2586,21 +2496,19 @@ function exportHtml() {
         for (const openTab of tabs.values()) {
           openTab.frame.hidden = openTab.id !== tab.id || tab.url === 'about:blank';
         }
-        frameFallback.hidden = tab.url === 'about:blank' || !tab.fallbackVisible;
-        if (tab.fallbackMessage) frameFallbackMessage.textContent = tab.fallbackMessage;
         updateNavigationControls(tab);
         applyShortcutFilters();
 
         if (tab.url === 'about:blank') {
           setStatus('Choose a shortcut or enter a URL to open it in this tab.');
         } else if (getDuckDuckGoSearchQuery(tab.url)) {
-          setStatus('Searching with DuckDuckGo. If blocked in this frame, try Bing instead or use Open externally.');
+          setStatus('Searching with DuckDuckGo. If results are blocked, use Bing or open the search externally.');
         } else if (tab.proxyAttempt && tab.loaded) {
           setStatus('A response was received through the Voltex proxy.');
         } else if (tab.loaded) {
-          setStatus('A frame response was received. If it is blank or shows an error, choose “Page not displaying?”.');
+          setStatus('A frame response was received. Use Open externally if the page is blank or blocked.');
         } else {
-          setStatus('Loading directly. If the page refuses framing, use the fallback banner or open it in a new tab.');
+          setStatus('Loading directly. If the page refuses framing, open it externally or retry through the proxy.');
         }
       }
 
@@ -2616,8 +2524,6 @@ function exportHtml() {
           loaded: false,
           frame,
           loadTimer: null,
-          fallbackVisible: false,
-          fallbackMessage: '',
           proxyAttempt: false,
         };
         frame.className = 'tab-frame';
@@ -2629,19 +2535,19 @@ function exportHtml() {
           clearTimeout(tab.loadTimer);
           tab.loadTimer = null;
           tab.loaded = true;
-          tab.fallbackVisible = false;
           if (tab.id === activeTabId) {
-            frameFallback.hidden = true;
             setStatus(tab.proxyAttempt
-              ? 'A frame response was received through the proxy. Use “Page not displaying?” if it is blank.'
-              : 'A frame response was received. Use “Page not displaying?” if it is blank or refused.');
+              ? 'A response was received through the proxy.'
+              : 'A frame response was received. Open externally if the page is blank or blocked.');
           }
         });
         frame.addEventListener('error', () => {
           clearTimeout(tab.loadTimer);
           tab.loadTimer = null;
           tab.loaded = false;
-          showFrameFallback(tab, 'The browser reported a frame error. Check the network, open the address in a new tab, or retry through the proxy.');
+          if (tab.id === activeTabId) {
+            setStatus('The browser reported a frame error. Open externally or retry through the proxy.');
+          }
         });
         viewport.appendChild(frame);
         tabs.set(id, tab);
@@ -2699,8 +2605,6 @@ function exportHtml() {
         }
         tab.url = url;
         tab.loaded = false;
-        tab.fallbackVisible = false;
-        tab.fallbackMessage = '';
         tab.proxyAttempt = false;
         tab.title = url === 'about:blank' ? 'New tab' : new URL(url).hostname.replace(/^www\\./, '');
         tab.frame.title = url === 'about:blank' ? 'New tab' : 'Page in tab: ' + tab.title;
@@ -2711,19 +2615,10 @@ function exportHtml() {
         if (url !== 'about:blank') {
           tab.loadTimer = setTimeout(() => {
             tab.loadTimer = null;
-            showFrameFallback(tab, 'No frame response arrived within 20 seconds. The page may be slow or filtered; check the network and proxy before retrying.');
+            if (tab.id === activeTabId) {
+              setStatus('No frame response arrived. Check the connection, open externally, or retry through the proxy.');
+            }
           }, 20000);
-        }
-      }
-
-      function showFrameFallback(tab, message) {
-        if (!tab || tab.url === 'about:blank') return;
-        tab.fallbackVisible = true;
-        tab.fallbackMessage = message;
-        if (tab.id === activeTabId) {
-          frameFallbackMessage.textContent = message;
-          frameFallback.hidden = false;
-          setStatus('The frame is not displaying normally. Check the network or use a fallback action.');
         }
       }
 
@@ -2756,7 +2651,7 @@ function exportHtml() {
           setStatus('Opened this address in the configured Voltex Scramjet server.');
         } catch (error) {
           console.error('Snapshot proxy retry failed:', error);
-          showFrameFallback(tab, error.message);
+          setStatus(error.message);
         }
       }
 
@@ -2802,27 +2697,7 @@ function exportHtml() {
       });
 
       document.getElementById('add-tab').addEventListener('click', createTab);
-      openInNewTabButton.addEventListener('click', () => {
-        const tab = tabs.get(activeTabId);
-        if (tab && tab.url !== 'about:blank') {
-          window.open(tab.url, '_blank', 'noopener,noreferrer');
-        }
-      });
-      showFrameTroubleButton.addEventListener('click', () => {
-        const tab = tabs.get(activeTabId);
-        if (tab) {
-          showFrameFallback(
-            tab,
-            'The browser does not reveal whether a cross-origin frame was refused. If the frame is blank or shows “refused to connect,” check the network or retry through the proxy.',
-          );
-        }
-      });
       retryViaProxyButton.addEventListener('click', retryViaProxyServer);
-      dismissFallbackButton.addEventListener('click', () => {
-        const tab = tabs.get(activeTabId);
-        if (tab) tab.fallbackVisible = false;
-        frameFallback.hidden = true;
-      });
       document.getElementById('home-button').addEventListener('click', () => navigate('about:blank'));
       backButton.addEventListener('click', () => traverseHistory(-1));
       forwardButton.addEventListener('click', () => traverseHistory(1));
@@ -3435,18 +3310,11 @@ retryExternalProxyButton.addEventListener('click', () => {
   } catch (error) {
     console.error('Could not retry through the external proxy:', error);
     setDataStatus(error.message || 'The external proxy could not be reached.', 'error');
-    pageErrorMessage.textContent = error.message || 'The external proxy could not be reached.';
-    pageError.hidden = false;
   }
 });
 openExternalTabButton.addEventListener('click', () => {
   const tab = tabs.get(activeTabId);
   if (tab && tab.url !== 'about:blank') window.open(tab.url, '_blank', 'noopener,noreferrer');
-});
-openBlockedPageButton.addEventListener('click', () => {
-  const tab = tabs.get(activeTabId);
-  const url = fallbackOpenUrl || (tab && tab.url !== 'about:blank' ? tab.url : '');
-  if (url) window.open(url, '_blank', 'noopener,noreferrer');
 });
 document.getElementById('brand-home').addEventListener('click', () => showView('home'));
 document.getElementById('home-button').addEventListener('click', () => showView('home'));
@@ -3492,12 +3360,6 @@ retryProxyButton.addEventListener('click', async () => {
     console.error('Proxy initialization failed:', error);
     activateStaticProxyMode(error);
   }
-});
-document.getElementById('retry-page').addEventListener('click', reloadTab);
-fallbackSearchButton.addEventListener('click', () => {
-  const tab = tabs.get(activeTabId);
-  const query = tab && getDuckDuckGoSearchQuery(tab.url);
-  if (query) navigate(fallbackSearchUrl(query));
 });
 document.getElementById('split-button').addEventListener('click', (event) => {
   setSplitView(event.currentTarget.getAttribute('aria-pressed') !== 'true');
@@ -3557,7 +3419,7 @@ try {
 
 addressForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (navigate(addressInput.value)) addressInput.blur();
+  if (navigate(addressInput.value, { openExternally: true })) addressInput.blur();
 });
 
 secondaryAddressForm.addEventListener('submit', (event) => {
@@ -3571,8 +3433,6 @@ secondaryAddressForm.addEventListener('submit', (event) => {
     secondaryAddressInput.value = url;
   } catch (error) {
     console.error('Could not open split-view page:', { address: secondaryAddressInput.value, error });
-    pageErrorMessage.textContent = error.message;
-    pageError.hidden = false;
     setProxyStatus('error', `Split view failed: ${error.message}`, true);
   }
 });
@@ -3580,11 +3440,8 @@ secondaryAddressForm.addEventListener('submit', (event) => {
 secondaryIframe.addEventListener('error', () => {
   if (secondaryLoadTimer !== null) window.clearTimeout(secondaryLoadTimer);
   secondaryLoadTimer = null;
-  fallbackOpenUrl = secondaryAddressInput.value;
   const error = new Error(`The split-view iframe failed to load ${secondaryAddressInput.value}.`);
   console.error('Split-view navigation failed:', error);
-  pageErrorMessage.textContent = error.message;
-  pageError.hidden = false;
   setProxyStatus('error', 'Split view page load failed.', true);
 });
 secondaryIframe.addEventListener('load', () => {
@@ -3594,10 +3451,6 @@ secondaryIframe.addEventListener('load', () => {
       if (loadedPath.startsWith(secondaryScramjetFrame.prefix) && secondaryAddressInput.value === secondaryLoadUrl) {
         if (secondaryLoadTimer !== null) window.clearTimeout(secondaryLoadTimer);
         secondaryLoadTimer = null;
-        if (fallbackOpenUrl === secondaryLoadUrl) {
-          fallbackOpenUrl = '';
-          pageError.hidden = true;
-        }
         setProxyStatus('ready', 'Scramjet ready · Wisp connected');
       }
     } catch (error) {

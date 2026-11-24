@@ -1258,8 +1258,7 @@ input:focus-visible {
 }
 
 .browsing-view[hidden],
-.home-screen[hidden],
-.page-error[hidden] {
+.home-screen[hidden] {
   display: none;
 }
 
@@ -1276,80 +1275,7 @@ input:focus-visible {
   display: none;
 }
 
-.page-error {
-  position: absolute;
-  top: 18px;
-  left: 50%;
-  display: flex;
-  width: min(620px, calc(100% - 32px));
-  align-items: center;
-  gap: 13px;
-  padding: 14px 15px;
-  transform: translateX(-50%);
-  border: 1px solid #693e46;
-  border-radius: 12px;
-  background: #241a20;
-  box-shadow: 0 14px 40px rgb(0 0 0 / 25%);
-  color: #ffe4e4;
-}
-
-.page-error-icon {
-  display: grid;
-  width: 27px;
-  height: 27px;
-  flex: 0 0 27px;
-  place-items: center;
-  border-radius: 50%;
-  background: #63313c;
-  color: #ffc4c4;
-  font-weight: 800;
-}
-
-.page-error strong {
-  display: block;
-  font-size: 12px;
-}
-
-.page-error p {
-  margin: 3px 0 0;
-  color: #d3aeb4;
-  font-size: 11px;
-}
-
-.retry-page {
-  flex: 0 0 auto;
-  margin-left: auto;
-  padding: 7px 10px;
-  border: 1px solid #704750;
-  border-radius: 7px;
-  background: #3a252c;
-  color: #ffe7e7;
-  font-size: 11px;
-}
-
-.fallback-search {
-  margin-left: 0;
-  white-space: nowrap;
-}
-
-.retry-page:hover {
-  background: #4a2d35;
-}
-
 @media (max-width: 760px) {
-  .page-error {
-    flex-wrap: wrap;
-  }
-
-  .page-error > div {
-    min-width: 0;
-    flex: 1 1 calc(100% - 44px);
-  }
-
-  .page-error .retry-page {
-    margin-left: 0;
-  }
-
   .brand {
     flex-basis: 37px;
   }
