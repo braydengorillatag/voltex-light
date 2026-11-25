@@ -3,6 +3,7 @@ let tabCounter = 0;
 let activeTabId = null;
 let proxyReady = false;
 let staticProxyMode = false;
+let proxyStatusState = 'connecting';
 let pendingSecondaryUrl = '';
 let scramjetController = null;
 let secondaryScramjetFrame = null;
@@ -18,50 +19,23 @@ const mainIframe = document.getElementById('main-iframe');
 const primaryPane = mainIframe.parentElement;
 const addressForm = document.getElementById('address-form');
 const addressInput = document.getElementById('address');
-const proxyStatus = document.getElementById('proxy-status');
-const proxyStatusText = document.getElementById('proxy-status-text');
-const retryProxyButton = document.getElementById('retry-proxy');
-const externalProxyControls = document.getElementById('external-proxy-controls');
-const externalProxyHelp = document.getElementById('external-proxy-help');
-const externalProxyUrlInput = document.getElementById('external-proxy-url');
-const retryExternalProxyButton = document.getElementById('retry-external-proxy');
 const openExternalTabButton = document.getElementById('open-external-tab');
-const externalProxyUrlStorageKey = 'voltex-external-proxy-url';
-const configuredExternalProxyUrl = document.querySelector('meta[name="voltex-proxy-server"]')?.content.trim() || '';
-function normalizeProxyServerOrigin(value) {
+const configuredBackendOriginText = document.querySelector('meta[name="voltex-backend-origin"]')?.content.trim() || '';
+function normalizeBackendOrigin(value) {
   const server = new URL(value.trim());
   if (!['http:', 'https:'].includes(server.protocol)
     || server.username || server.password || server.pathname !== '/' || server.search || server.hash) {
-    throw new Error('Enter an HTTP or HTTPS proxy server origin, such as https://your-voltex-server.example.');
+    throw new Error('Configured Voltex proxy origin must be an HTTP or HTTPS server origin.');
   }
   return server.origin;
 }
 
-function saveProxyServerOrigin() {
-  const value = externalProxyUrlInput.value.trim();
-  if (!value) {
-    localStorage.removeItem(externalProxyUrlStorageKey);
-    return '';
-  }
-  const origin = normalizeProxyServerOrigin(value);
-  localStorage.setItem(externalProxyUrlStorageKey, origin);
-  externalProxyUrlInput.value = origin;
-  return origin;
-}
-
-try {
-  const storedProxyUrl = localStorage.getItem(externalProxyUrlStorageKey);
-  const savedProxyUrl = storedProxyUrl ?? configuredExternalProxyUrl;
-  externalProxyUrlInput.value = savedProxyUrl ? normalizeProxyServerOrigin(savedProxyUrl) : '';
-} catch (error) {
-  console.warn('Could not restore the external proxy URL:', error);
+let configuredBackendOrigin = '';
+if (configuredBackendOriginText) {
   try {
-    externalProxyUrlInput.value = configuredExternalProxyUrl
-      ? normalizeProxyServerOrigin(configuredExternalProxyUrl)
-      : '';
-  } catch (configurationError) {
-    console.error('The configured Voltex proxy origin is invalid:', configurationError);
-    externalProxyUrlInput.value = '';
+    configuredBackendOrigin = normalizeBackendOrigin(configuredBackendOriginText);
+  } catch (error) {
+    console.error('Ignoring invalid Voltex backend configuration:', error);
   }
 }
 const shortcutsGrid = document.getElementById('shortcuts-grid');
@@ -79,10 +53,6 @@ const commandPaletteInput = document.getElementById('command-palette-input');
 const commandPaletteResults = document.getElementById('command-palette-results');
 const commandPaletteStatus = document.getElementById('command-palette-status');
 const entryGateDialog = document.getElementById('entry-gate-dialog');
-const externalFallback = document.getElementById('external-fallback');
-const externalFallbackAddress = document.getElementById('external-fallback-address');
-const externalFallbackOpenExternalButton = document.getElementById('fallback-open-external');
-const externalFallbackOpenProxyButton = document.getElementById('fallback-open-proxy');
 const calculatorGate = document.getElementById('calculator-gate');
 const studyNotesGate = document.getElementById('study-notes-gate');
 const gateCalculatorForm = document.getElementById('gate-calculator-form');
@@ -350,25 +320,15 @@ function recordHistory(url) {
   saveStoredArray(storageKeys.history, browsingHistory);
 }
 
-function setProxyStatus(state, message, retry = false) {
-  proxyStatus.dataset.state = state;
-  proxyStatusText.textContent = message;
-  retryProxyButton.hidden = !retry;
+function setProxyStatus(state) {
+  proxyStatusState = state;
 }
 
 function showView(view) {
   const isHome = view === 'home';
   homeScreen.hidden = !isHome;
   browsingView.hidden = isHome;
-  const activeTab = tabs.get(activeTabId);
-  const showExternalFallback = !isHome
-    && staticProxyMode
-    && activeTab
-    && activeTab.url !== 'about:blank'
-    && !isLocalAppUrl(activeTab.url);
-  externalFallback.hidden = !showExternalFallback;
-  browsePanes.hidden = Boolean(showExternalFallback);
-  if (showExternalFallback) externalFallbackAddress.textContent = activeTab.url;
+  browsePanes.hidden = false;
 }
 
 function isVoltexHomeUrl(value) {
@@ -415,7 +375,7 @@ function showTabLoadTimeout(tab, requestedUrl) {
   if (showDuckDuckGoFallback(tab.id)) return;
   tab.loadError = 'This page did not finish loading in the embedded view. The site may block framing, or the connection may be slow. Check proxy status, retry, or open the site in a new tab.';
   if (tab.id === activeTabId) {
-    setProxyStatus('error', 'The embedded page did not finish loading.', true);
+    setProxyStatus('error');
     showView('home');
   }
 }
@@ -430,7 +390,7 @@ function navigateTabFrame(tab, force = false) {
   tab.loadError = '';
   tab.scramjetFrame.go(requestedUrl);
   tab.frame.dataset.proxyUrl = requestedUrl;
-  setProxyStatus('connecting', `Loading ${new URL(requestedUrl).hostname} through Scramjet…`);
+  setProxyStatus('connecting');
   tab.loadTimer = window.setTimeout(() => showTabLoadTimeout(tab, requestedUrl), 15000);
 }
 
@@ -446,7 +406,7 @@ function navigateSecondaryFrame(url) {
   secondaryLoadTimer = window.setTimeout(() => {
     secondaryLoadTimer = null;
     if (secondaryPane.hidden || secondaryAddressInput.value !== url) return;
-    setProxyStatus('error', 'The split-view page did not finish loading.', true);
+    setProxyStatus('error');
   }, 15000);
 }
 
@@ -569,17 +529,15 @@ function showTab(tab) {
         tab.frame.src = 'about:blank';
         tab.frame.dataset.proxyUrl = 'about:blank';
       }
-      setProxyStatus(
-        'error',
-        tab.loadError || 'Static mode · choose an action to open this page',
-      );
-      showView('browse');
+      setProxyStatus('error');
+      document.getElementById('proxy-mode-note').textContent = 'Open the current address using ↗.';
+      showView('home');
       return;
     }
 
     tab.frame.hidden = true;
     showView('home');
-    if (proxyStatus.dataset.state !== 'error') setProxyStatus('connecting', 'Waiting for Scramjet and Wisp before loading this tab…');
+    if (proxyStatusState !== 'error') setProxyStatus('connecting');
     return;
   }
 
@@ -616,7 +574,7 @@ function createTab(id, url = 'about:blank') {
       if (frame.dataset.proxyUrl === localPath) {
         clearTabLoadTimer(tab);
         tab.loadError = '';
-        if (id === activeTabId && staticProxyMode) setProxyStatus('ready', 'Local page loaded');
+        if (id === activeTabId && staticProxyMode) setProxyStatus('ready');
       }
       trackFrameActivity(frame);
       return;
@@ -636,7 +594,7 @@ function createTab(id, url = 'about:blank') {
     clearTabLoadTimer(tab);
     tab.loadError = '';
     if (id === activeTabId) {
-      setProxyStatus('ready', 'Scramjet ready · Wisp connected');
+      setProxyStatus('ready');
     }
     inspectProxiedPage(id, frame);
     trackFrameActivity(frame);
@@ -794,10 +752,19 @@ function navigate(input) {
     url = normalizeUrl(input);
   } catch (error) {
     console.error('Could not parse the requested address:', error);
-    setProxyStatus('error', error.message, true);
+    setProxyStatus('error');
     return false;
   }
   if (!url) return false;
+
+  if (staticProxyMode && !isLocalAppUrl(url) && !isVoltexHomeUrl(url)
+    && configuredBackendOrigin
+    && configuredBackendOrigin !== window.location.origin) {
+    const backendEntry = new URL('/', configuredBackendOrigin);
+    backendEntry.searchParams.set('goto', url);
+    window.location.assign(backendEntry.href);
+    return true;
+  }
 
   let tab = tabs.get(activeTabId);
   if (!tab) {
@@ -815,22 +782,19 @@ function navigate(input) {
   tab.loadError = '';
   recordHistory(url);
   if (proxyReady) {
-    setProxyStatus('ready', 'Scramjet ready · Wisp connected');
+    setProxyStatus('ready');
   } else if (staticProxyMode) {
-    setProxyStatus(
-      isLocalAppUrl(url) ? 'ready' : 'error',
-      isLocalAppUrl(url) ? 'Local page · proxy not needed' : 'Live proxy unavailable · local pages still work',
-    );
-  } else if (proxyStatus.dataset.state === 'error') {
-    setProxyStatus('error', 'Scramjet/Wisp is unavailable. Retry the connection to load this page.', true);
+    setProxyStatus(isLocalAppUrl(url) ? 'ready' : 'error');
+  } else if (proxyStatusState === 'error') {
+    setProxyStatus('error');
   } else {
-    setProxyStatus('connecting', 'Proxy is starting; this tab will wait until it is ready.');
+    setProxyStatus('connecting');
   }
   try {
     showTab(tab);
   } catch (error) {
     console.error('Could not navigate through Scramjet:', error);
-    setProxyStatus('error', `Scramjet navigation failed: ${error.message}`, true);
+    setProxyStatus('error');
     return false;
   }
   return true;
@@ -900,7 +864,7 @@ function showDuckDuckGoFallback(tabId) {
   if (tabId === activeTabId) {
     addressInput.value = fallbackUrl;
     updateHistoryButtons(tab);
-    setProxyStatus('connecting', 'DuckDuckGo did not load; opening Bing search results…');
+    setProxyStatus('connecting');
   }
   navigateTabFrame(tab);
   return true;
@@ -1937,14 +1901,10 @@ function getWispUrl() {
 function activateStaticProxyMode(error) {
   staticProxyMode = true;
   proxyReady = false;
-  externalProxyControls.hidden = false;
   const reason = error?.message || 'Local proxy assets are unavailable.';
-  document.getElementById('proxy-mode-note').textContent =
-    'Static mode: local games and tools work here; web proxying requires a live Voltex server.';
-  externalProxyHelp.textContent =
-    `No usable Node/Wisp backend was detected at ${window.location.origin} (${reason}). Enter a live Voltex server origin and choose “Open via Proxy Server”. A protected Codespaces port may first require GitHub sign-in or public port access; static hosting cannot run Wisp itself.`;
   console.info(`Using static proxy mode: ${reason}`);
-  setProxyStatus('error', 'Live proxy unavailable · local pages still work');
+  document.getElementById('proxy-mode-note').textContent = 'Your shortcuts and local tools are ready.';
+  setProxyStatus('error');
   const activeTab = tabs.get(activeTabId);
   if (activeTab && activeTab.url !== 'about:blank') showTab(activeTab);
 }
@@ -1972,13 +1932,12 @@ async function verifyLocalProxyServer() {
 
 async function setupProxy() {
   if (proxyReady && scramjetController) {
-    setProxyStatus('ready', 'Scramjet ready · Wisp connected');
+    setProxyStatus('ready');
     return;
   }
   staticProxyMode = false;
-  externalProxyControls.hidden = true;
   proxyReady = false;
-  setProxyStatus('connecting', 'Checking for the local Scramjet server…');
+  setProxyStatus('connecting');
   try {
     await verifyLocalProxyServer();
   } catch (error) {
@@ -1993,7 +1952,7 @@ async function setupProxy() {
     throw new Error('Service worker unavailable. Use a secure browser context to enable the proxy.');
   }
 
-  setProxyStatus('connecting', 'Registering Scramjet service worker…');
+  setProxyStatus('connecting');
   let registration;
   try {
     const existingRegistrations = await navigator.serviceWorker.getRegistrations();
@@ -2030,14 +1989,14 @@ async function setupProxy() {
   }
 
   const wispUrl = getWispUrl();
-  setProxyStatus('connecting', 'Loading Scramjet’s Epoxy transport…');
+  setProxyStatus('connecting');
   const epoxyModule = await import('/epoxy/index.mjs');
   if (typeof epoxyModule.default !== 'function') {
     throw new Error('Scramjet Epoxy transport failed to load from /epoxy/index.mjs.');
   }
   const transport = new epoxyModule.default({ wisp: wispUrl });
 
-  setProxyStatus('connecting', 'Checking Wisp connection…');
+  setProxyStatus('connecting');
   try {
     await checkWispConnection(wispUrl);
   } catch (error) {
@@ -2045,7 +2004,7 @@ async function setupProxy() {
     throw new Error(`Wisp connection failed: ${error.message}`);
   }
 
-  setProxyStatus('connecting', 'Starting Scramjet controller…');
+  setProxyStatus('connecting');
   const serviceworker = registration.active || navigator.serviceWorker.controller;
   if (!serviceworker) throw new Error('Scramjet service worker activated without an active worker handle.');
   window.$scramjetController.config.prefix = '/-/sj/';
@@ -2054,7 +2013,7 @@ async function setupProxy() {
 
   scramjetController = controller;
   proxyReady = true;
-  setProxyStatus('ready', 'Scramjet ready · Wisp connected');
+  setProxyStatus('ready');
   const activeTab = tabs.get(activeTabId);
   if (activeTab && activeTab.url !== 'about:blank') {
     showTab(activeTab);
@@ -2098,14 +2057,14 @@ function inspectProxiedPage(tabId, frame) {
         if (tabId === activeTabId) {
           addressInput.value = fallbackUrl;
           updateHistoryButtons(tab);
-          setProxyStatus('ready', 'Google rate-limited this search; reopened it with Bing.');
+          setProxyStatus('ready');
         }
         return;
       }
 
       tab.loadError = 'Google showed a verification page. Search again from the address bar; Voltex uses DuckDuckGo for searches.';
       if (tabId === activeTabId) {
-        setProxyStatus('error', 'Google verification encountered. Try searching again in Voltex.');
+        setProxyStatus('error');
       }
       return;
     }
@@ -2123,13 +2082,13 @@ function inspectProxiedPage(tabId, frame) {
     const title = responseDocument?.title?.trim();
     if (title && title !== 'about:blank') updateTabTitle(tabId, title);
     if (tabId === activeTabId) {
-      if (proxyReady) setProxyStatus('ready', 'Scramjet ready · Wisp connected');
+      if (proxyReady) setProxyStatus('ready');
     }
   } catch (error) {
     console.error('Could not inspect the proxied page response:', error);
     tab.loadError = error.message || 'The proxy response could not be inspected.';
     if (tabId === activeTabId) {
-      setProxyStatus('error', 'Could not verify the proxied page.', true);
+      setProxyStatus('error');
       showView('home');
     }
   }
@@ -2144,15 +2103,15 @@ function handleProxiedFrameError(tabId) {
       ? 'The local Eaglercraft bundle could not be loaded. Confirm /eaglercraft.html is present on this host and retry.'
       : 'This local Voltex page could not be loaded. Confirm the page exists on this host and retry.';
     if (tabId === activeTabId) {
-      setProxyStatus('error', tab.loadError, true);
+      setProxyStatus('error');
       showView('home');
     }
     return;
   }
   if (staticProxyMode) {
-    tab.loadError = 'Static Voltex hosting cannot proxy this site. Set Proxy Server URL to a live Voltex server, or open the destination externally.';
+    tab.loadError = 'This external page is not available in the current view.';
     if (tabId === activeTabId) {
-      setProxyStatus('error', tab.loadError);
+      setProxyStatus('error');
       showView('home');
     }
     return;
@@ -2162,7 +2121,7 @@ function handleProxiedFrameError(tabId) {
   if (showDuckDuckGoFallback(tabId)) return;
   tab.loadError = 'The embedded page could not be loaded. The site may block framing, or the proxy connection may have failed. Check Scramjet/Wisp status, retry, or open the site in a new tab.';
   if (tabId === activeTabId) {
-    setProxyStatus('error', 'Scramjet could not load the embedded page.', true);
+    setProxyStatus('error');
     showView('home');
   }
 }
@@ -2202,10 +2161,6 @@ function escapeHtml(value) {
 }
 
 function exportHtml() {
-  const defaultProxyServerUrl = ['http:', 'https:'].includes(window.location.protocol)
-    ? window.location.origin
-    : '';
-  const escapedProxyServerUrl = escapeHtml(defaultProxyServerUrl);
   const visibleShortcuts = shortcuts.filter((entry) => {
     if (typeof entry.url !== 'string' || !entry.url.trim()) return false;
     try {
@@ -2242,14 +2197,12 @@ function exportHtml() {
       </button>`;
     })
     .join('\n');
-  const embeddedProxyServerUrl = JSON.stringify(defaultProxyServerUrl);
   const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="voltex-proxy-server" content="${escapedProxyServerUrl}">
   <title>Voltex Light · Browser snapshot</title>
   <style>
     * { box-sizing: border-box; }
@@ -2323,7 +2276,6 @@ function exportHtml() {
     .filter.active { border-color: #8062ad; background: #362d46; color: #f3eaff; }
     .browser-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; color: #a7a8b1; font-size: 12px; }
     #browser-status { min-height: 1.5em; color: #cdb8f1; }
-    #connection-status { color: #a7a8b1; }
     .tab-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .tab-actions[hidden] { display: none; }
     .browser-viewport {
@@ -2336,8 +2288,6 @@ function exportHtml() {
       background: #101114;
     }
     .tab-frame { width: 100%; height: 100%; border: 0; background: #fff; }
-    .proxy-setting { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; color: #b7b2c2; font-size: 12px; }
-    #proxy-server-url { min-height: 38px; padding: 8px 11px; font-size: 13px; }
     .home-panel { margin-top: 18px; }
     .home-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
     .home-heading h2 { margin: 0; font-size: 17px; }
@@ -2361,7 +2311,6 @@ function exportHtml() {
       .navigation-row { flex-wrap: wrap; }
       .address-form { flex-basis: 100%; order: 2; }
       .browser-viewport { height: 62vh; min-height: 360px; }
-      .proxy-setting { grid-template-columns: 1fr; gap: 4px; }
     }
   </style>
 </head>
@@ -2370,7 +2319,7 @@ function exportHtml() {
     <header>
       <span class="eyebrow">VOLTEX LIGHT · SNAPSHOT</span>
       <h1>Your web, your way.</h1>
-      <p class="intro">A compact browser snapshot with in-page tabs and quick launch. If a site blocks embedding, retry through the Voltex proxy server.</p>
+      <p class="intro">A compact browser snapshot with in-page tabs and quick launch.</p>
     </header>
     <section class="browser-controls" aria-label="Browser controls">
       <div class="navigation-row">
@@ -2387,17 +2336,11 @@ function exportHtml() {
         <div id="tab-bar" class="tab-bar" role="tablist" aria-label="Open snapshot tabs"></div>
         <button id="add-tab" type="button" aria-label="New tab" title="New tab">+</button>
       </div>
-      <label class="proxy-setting" for="proxy-server-url">
-        <span>Proxy Server URL</span>
-        <input id="proxy-server-url" type="url" value="${escapedProxyServerUrl}" placeholder="https://your-voltex-server.example" autocomplete="url" spellcheck="false">
-      </label>
       <div class="browser-status">
         <span id="browser-status" role="status" aria-live="polite">Choose a shortcut or enter a URL to open it in this tab.</span>
-        <span id="connection-status" role="status"></span>
       </div>
       <div id="tab-actions" class="tab-actions" hidden>
         <a id="open-external" class="action-link" href="#" target="_blank" rel="noopener noreferrer">Open externally ↗</a>
-        <button id="retry-via-proxy" type="button">Retry via Proxy Server</button>
         <button id="fallback-search" type="button" hidden>Try Bing instead</button>
         <button id="copy-address" type="button">Copy address</button>
       </div>
@@ -2413,7 +2356,7 @@ function exportHtml() {
       <div id="shortcut-grid" class="grid">${cards}</div>
       <p id="empty-state" hidden>No shortcuts match. Try another search or category.</p>
     </section>
-    <footer>Some websites block iframe embedding. Use “Open externally” or “Retry via Proxy Server” if a site does not load here.</footer>
+    <footer>Some websites block iframe embedding. Use “Open externally” if a site does not load here.</footer>
   </main>
   <script>
     (() => {
@@ -2430,19 +2373,14 @@ function exportHtml() {
       const forwardButton = document.getElementById('forward-button');
       const reloadButton = document.getElementById('reload-button');
       const browserStatus = document.getElementById('browser-status');
-      const connectionStatus = document.getElementById('connection-status');
       const tabActions = document.getElementById('tab-actions');
       const externalLink = document.getElementById('open-external');
       const copyAddressButton = document.getElementById('copy-address');
       const fallbackSearchButton = document.getElementById('fallback-search');
-      const proxyServerInput = document.getElementById('proxy-server-url');
-      const retryViaProxyButton = document.getElementById('retry-via-proxy');
       const cards = Array.from(document.querySelectorAll('.shortcut'));
       const filters = Array.from(document.querySelectorAll('.filter'));
       const emptyState = document.getElementById('empty-state');
       const shortcutCount = document.getElementById('shortcut-count');
-      proxyServerInput.value = ${embeddedProxyServerUrl};
-
       function setStatus(message) {
         browserStatus.textContent = message;
       }
@@ -2537,7 +2475,7 @@ function exportHtml() {
         } else if (tab.loaded) {
           setStatus('A frame response was received. Use Open externally if the page is blank or blocked.');
         } else {
-          setStatus('Loading directly. If the page refuses framing, open it externally or retry through the proxy.');
+          setStatus('Loading directly. If the page refuses framing, open it externally.');
         }
       }
 
@@ -2575,7 +2513,7 @@ function exportHtml() {
           tab.loadTimer = null;
           tab.loaded = false;
           if (tab.id === activeTabId) {
-            setStatus('The browser reported a frame error. Open externally or retry through the proxy.');
+            setStatus('The browser reported a frame error. Open externally to continue.');
           }
         });
         viewport.appendChild(frame);
@@ -2645,42 +2583,9 @@ function exportHtml() {
           tab.loadTimer = setTimeout(() => {
             tab.loadTimer = null;
             if (tab.id === activeTabId) {
-              setStatus('No frame response arrived. Check the connection, open externally, or retry through the proxy.');
+              setStatus('No frame response arrived. Check the connection or open externally.');
             }
           }, 20000);
-        }
-      }
-
-      function getProxyServerUrl() {
-        let url;
-        try {
-          url = new URL(proxyServerInput.value.trim());
-        } catch {
-          throw new Error('Enter a valid Proxy Server URL.');
-        }
-        if (!['http:', 'https:'].includes(url.protocol)
-          || url.username
-          || url.password
-          || url.pathname !== '/'
-          || url.search
-          || url.hash) {
-          throw new Error('Use an HTTP or HTTPS server origin, such as https://your-voltex-server.example.');
-        }
-        return url.origin;
-      }
-
-      function retryViaProxyServer() {
-        const tab = tabs.get(activeTabId);
-        if (!tab || tab.url === 'about:blank') return;
-        try {
-          const serverUrl = getProxyServerUrl();
-          const proxyEntry = new URL('/', serverUrl);
-          proxyEntry.searchParams.set('goto', tab.url);
-          window.open(proxyEntry.href, '_blank', 'noopener,noreferrer');
-          setStatus('Opened this address in the configured Voltex Scramjet server.');
-        } catch (error) {
-          console.error('Snapshot proxy retry failed:', error);
-          setStatus(error.message);
         }
       }
 
@@ -2691,15 +2596,6 @@ function exportHtml() {
         if (nextIndex < 0 || nextIndex >= tab.history.length) return;
         tab.historyIndex = nextIndex;
         navigate(tab.history[nextIndex], false);
-      }
-
-      function updateConnectionStatus() {
-        if (!navigator.onLine) {
-          connectionStatus.textContent = 'Offline · websites may not load.';
-          return;
-        }
-        const standalone = window.location.protocol === 'file:' ? 'Standalone file' : 'Snapshot';
-        connectionStatus.textContent = standalone + ' · direct browsing with optional Voltex proxy retry.';
       }
 
       filters.forEach((filter) => {
@@ -2726,7 +2622,6 @@ function exportHtml() {
       });
 
       document.getElementById('add-tab').addEventListener('click', createTab);
-      retryViaProxyButton.addEventListener('click', retryViaProxyServer);
       document.getElementById('home-button').addEventListener('click', () => navigate('about:blank'));
       backButton.addEventListener('click', () => traverseHistory(-1));
       forwardButton.addEventListener('click', () => traverseHistory(1));
@@ -2761,9 +2656,6 @@ function exportHtml() {
         }
       });
 
-      window.addEventListener('online', updateConnectionStatus);
-      window.addEventListener('offline', updateConnectionStatus);
-      updateConnectionStatus();
       cards.forEach((card) => card.dataset.search += ' ' + card.dataset.url.toLowerCase());
       createTab();
     })();
@@ -2913,8 +2805,7 @@ function restoreAfterPrivacyScreen() {
 }
 
 function showEntryGate() {
-  entryGateDialog.setAttribute('aria-label', 'Voltex entry gate');
-  document.getElementById('entry-gate-eyebrow').textContent = 'VOLTEX LIGHT · ACCESS';
+  entryGateDialog.setAttribute('aria-label', lockSettings.gateMode === 'calculator' ? 'Calculator' : 'Voltex lock screen');
   calculatorGate.hidden = lockSettings.gateMode !== 'calculator';
   studyNotesGate.hidden = lockSettings.gateMode !== 'study-notes';
   sessionCodeForm.hidden = lockSettings.gateMode === 'calculator';
@@ -2928,7 +2819,7 @@ function showEntryGate() {
   gateCalculatorResult.textContent = 'Ready';
   gateCalculatorResult.dataset.state = '';
   sessionCodeInput.value = '';
-  document.title = 'Voltex Light';
+  document.title = lockSettings.gateMode === 'calculator' ? 'Calculator' : 'Voltex Light';
   if (!entryGateDialog.open) entryGateDialog.showModal();
   if (lockSettings.gateMode === 'calculator') gateCalculatorInput.focus();
   else sessionCodeInput.focus();
@@ -3218,13 +3109,7 @@ function setSplitView(enabled) {
     navigateSecondaryFrame(initialUrl);
   } else {
     pendingSecondaryUrl = initialUrl;
-    setProxyStatus(
-      proxyStatus.dataset.state === 'error' ? 'error' : 'connecting',
-      proxyStatus.dataset.state === 'error'
-        ? 'Proxy is unavailable. Retry the connection to open split view.'
-        : 'Split view will open when the proxy is ready.',
-      proxyStatus.dataset.state === 'error',
-    );
+    setProxyStatus(proxyStatusState === 'error' ? 'error' : 'connecting');
   }
 }
 
@@ -3301,51 +3186,11 @@ document.addEventListener('pointerdown', (event) => {
 });
 
 document.getElementById('add-tab').addEventListener('click', createNewTab);
-externalProxyUrlInput.addEventListener('input', () => {
-  setDataStatus('');
-});
-externalProxyUrlInput.addEventListener('change', () => {
-  try {
-    const origin = saveProxyServerOrigin();
-    setDataStatus(origin ? `Proxy server saved: ${origin}` : 'Saved proxy server setting cleared.');
-  } catch (error) {
-    console.error('Could not save the external proxy URL:', error);
-    setDataStatus(error.message, 'error');
-  }
-});
-retryExternalProxyButton.addEventListener('click', () => {
-  openActiveTabViaExternalProxy();
-});
-externalFallbackOpenProxyButton.addEventListener('click', openActiveTabViaExternalProxy);
-function openActiveTabViaExternalProxy() {
-  const tab = tabs.get(activeTabId);
-  if (!tab || tab.url === 'about:blank') {
-    setDataStatus('Open a page before retrying it through an external proxy.', 'error');
-    return;
-  }
-  try {
-    const serverOrigin = saveProxyServerOrigin();
-    if (!serverOrigin) {
-      externalProxyUrlInput.focus();
-      throw new Error('Enter and save the origin of a live Voltex proxy server first.');
-    }
-    const proxyEntry = new URL('/', serverOrigin);
-    proxyEntry.searchParams.set('goto', tab.url);
-    window.open(proxyEntry.href, '_blank', 'noopener,noreferrer');
-    setDataStatus(
-      `Opened ${serverOrigin} in a new tab. If it requests GitHub sign-in or Codespaces port access, complete that first.`,
-    );
-  } catch (error) {
-    console.error('Could not retry through the external proxy:', error);
-    setDataStatus(error.message || 'The external proxy could not be reached.', 'error');
-  }
-}
 function openActiveTabExternally() {
   const tab = tabs.get(activeTabId);
   if (tab && tab.url !== 'about:blank') window.open(tab.url, '_blank', 'noopener,noreferrer');
 }
 openExternalTabButton.addEventListener('click', openActiveTabExternally);
-externalFallbackOpenExternalButton.addEventListener('click', openActiveTabExternally);
 document.getElementById('brand-home').addEventListener('click', () => showView('home'));
 document.getElementById('home-button').addEventListener('click', () => showView('home'));
 document.getElementById('command-palette-button').addEventListener('click', openCommandPalette);
@@ -3382,15 +3227,6 @@ document.getElementById('back-button').addEventListener('click', goBack);
 document.getElementById('forward-button').addEventListener('click', goForward);
 document.getElementById('reload-button').addEventListener('click', reloadTab);
 bookmarkButton.addEventListener('click', toggleBookmark);
-retryProxyButton.addEventListener('click', async () => {
-  try {
-    await setupProxy();
-    reloadTab();
-  } catch (error) {
-    console.error('Proxy initialization failed:', error);
-    activateStaticProxyMode(error);
-  }
-});
 document.getElementById('split-button').addEventListener('click', (event) => {
   setSplitView(event.currentTarget.getAttribute('aria-pressed') !== 'true');
 });
@@ -3463,7 +3299,7 @@ secondaryAddressForm.addEventListener('submit', (event) => {
     secondaryAddressInput.value = url;
   } catch (error) {
     console.error('Could not open split-view page:', { address: secondaryAddressInput.value, error });
-    setProxyStatus('error', `Split view failed: ${error.message}`, true);
+    setProxyStatus('error');
   }
 });
 
@@ -3472,7 +3308,7 @@ secondaryIframe.addEventListener('error', () => {
   secondaryLoadTimer = null;
   const error = new Error(`The split-view iframe failed to load ${secondaryAddressInput.value}.`);
   console.error('Split-view navigation failed:', error);
-  setProxyStatus('error', 'Split view page load failed.', true);
+  setProxyStatus('error');
 });
 secondaryIframe.addEventListener('load', () => {
   if (secondaryScramjetFrame) {
@@ -3481,7 +3317,7 @@ secondaryIframe.addEventListener('load', () => {
       if (loadedPath.startsWith(secondaryScramjetFrame.prefix) && secondaryAddressInput.value === secondaryLoadUrl) {
         if (secondaryLoadTimer !== null) window.clearTimeout(secondaryLoadTimer);
         secondaryLoadTimer = null;
-        setProxyStatus('ready', 'Scramjet ready · Wisp connected');
+        setProxyStatus('ready');
       }
     } catch (error) {
       console.warn('Could not inspect the split-view frame URL:', error);

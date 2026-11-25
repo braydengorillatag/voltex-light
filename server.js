@@ -19,6 +19,25 @@ app.get('/sw.js', (req, res, next) => {
   });
 });
 
+app.get('/', (req, res, next) => {
+  const destination = req.query.goto;
+  if (destination === undefined) return next();
+  if (typeof destination !== 'string') {
+    return res.status(400).type('text').send('A single HTTP or HTTPS destination is required.');
+  }
+
+  let url;
+  try {
+    url = new URL(destination);
+  } catch {
+    return res.status(400).type('text').send('The requested destination is not a valid URL.');
+  }
+  if (!['http:', 'https:'].includes(url.protocol)) {
+    return res.status(400).type('text').send('Only HTTP and HTTPS destinations are supported.');
+  }
+  return next();
+});
+
 app.use('/public', express.static(publicPath));
 app.use(express.static(publicPath));
 app.use('/scramjet', express.static(scramjetPath));

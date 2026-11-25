@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#101114" />
-  <meta name="voltex-proxy-server" content="" />
+  <meta name="voltex-backend-origin" content="" />
   <title>Voltex Light</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
@@ -51,11 +51,6 @@
           <span class="address-hint">Enter ↵</span>
         </form>
 
-        <div id="proxy-status" class="proxy-status" data-state="connecting" role="status" aria-live="polite">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="proxy-status-text">Starting secure proxy…</span>
-          <button id="retry-proxy" class="retry-button" type="button" hidden>Retry</button>
-        </div>
       </div>
 
       <nav class="feature-bar" aria-label="Voltex features">
@@ -96,12 +91,6 @@
           <button id="import-data-button" class="feature-button" type="button">Import JSON</button>
           <input id="import-data-file" type="file" accept="application/json,.json" hidden />
           <button id="split-button" class="feature-button" type="button" aria-pressed="false">Split view</button>
-          <div id="external-proxy-controls" class="external-proxy-controls" hidden>
-            <label for="external-proxy-url">Proxy Server URL</label>
-            <input id="external-proxy-url" type="url" placeholder="https://your-voltex-server.example" autocomplete="url" spellcheck="false" />
-            <p id="external-proxy-help">Static hosts such as Surge do not run Node or Wisp. Enter a live Voltex server origin here or configure the voltex-proxy-server meta setting. Protected Codespaces ports require sign-in or public port access.</p>
-            <button id="retry-external-proxy" class="feature-button" type="button">Open via Proxy Server</button>
-          </div>
         </div>
         <span id="data-status" class="data-status" role="status" aria-live="polite"></span>
       </nav>
@@ -126,23 +115,11 @@
             <div id="shortcuts-grid" class="shortcuts-grid"></div>
           </section>
           <section id="feature-panel" class="feature-panel" aria-live="polite" hidden></section>
-          <p class="home-footnote"><span class="footnote-dot"></span><span id="proxy-mode-note">Pages open through the Voltex proxy in this window</span></p>
+          <p class="home-footnote"><span class="footnote-dot"></span><span id="proxy-mode-note">Your shortcuts and local tools are ready.</span></p>
         </div>
       </section>
 
       <section id="browsing-view" class="browsing-view" aria-label="Browsing view" hidden>
-        <section id="external-fallback" class="external-fallback" aria-labelledby="external-fallback-title" hidden>
-          <div class="external-fallback-card">
-            <span class="feature-panel-eyebrow">VOLTEX LIGHT · EXTERNAL PAGE</span>
-            <h2 id="external-fallback-title">This page needs a live proxy</h2>
-            <p id="external-fallback-message">Static hosting cannot proxy external websites. Open this address separately, or send it to a configured Voltex server.</p>
-            <p id="external-fallback-address" class="external-fallback-address"></p>
-            <div class="external-fallback-actions">
-              <button id="fallback-open-external" class="feature-button primary-action" type="button">Open externally</button>
-              <button id="fallback-open-proxy" class="feature-button" type="button">Open via Proxy Server</button>
-            </div>
-          </div>
-        </section>
         <div id="browse-panes" class="browse-panes">
           <div class="browse-pane">
             <div class="pane-label"><span class="pane-indicator"></span><span id="primary-pane-title">Active tab</span></div>
@@ -204,11 +181,10 @@
     </div>
   </dialog>
 
-  <dialog id="entry-gate-dialog" class="entry-gate-dialog" aria-label="Voltex entry gate">
+  <dialog id="entry-gate-dialog" class="entry-gate-dialog" aria-label="Calculator">
     <div class="entry-gate-card">
-      <span id="entry-gate-eyebrow" class="dialog-eyebrow">VOLTEX LIGHT · ACCESS</span>
       <section id="calculator-gate" class="calculator-gate">
-        <h2>Voltex entry</h2>
+        <h2>Calculator</h2>
         <form id="gate-calculator-form" class="gate-calculator-form">
           <input id="gate-calculator-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Calculator expression" />
           <button type="submit" aria-label="Evaluate expression">=</button>
@@ -254,7 +230,6 @@
         <button class="feature-button primary-action" type="submit">Continue</button>
       </form>
       <p id="entry-gate-status" class="entry-gate-status" role="status" aria-live="polite"></p>
-      <small class="privacy-note">This local gate is a convenience screen, not protection from browser developer tools or local storage access.</small>
     </div>
   </dialog>
 
