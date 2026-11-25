@@ -42,6 +42,15 @@ const shortcutsGrid = document.getElementById('shortcuts-grid');
 const backButton = document.getElementById('back-button');
 const forwardButton = document.getElementById('forward-button');
 const browsePanes = document.getElementById('browse-panes');
+const staticNavigationView = document.getElementById('static-navigation-view');
+const staticNavigationKind = document.getElementById('static-navigation-kind');
+const staticNavigationTitle = document.getElementById('static-navigation-title');
+const staticNavigationMessage = document.getElementById('static-navigation-message');
+const staticNavigationAddress = document.getElementById('static-navigation-address');
+const staticSearchProviders = document.getElementById('static-search-providers');
+const staticNavigationOpenButton = document.getElementById('static-navigation-open');
+const staticDuckDuckGoButton = document.getElementById('static-search-duckduckgo');
+const staticBingButton = document.getElementById('static-search-bing');
 const secondaryPane = document.getElementById('secondary-pane');
 const secondaryAddressForm = document.getElementById('secondary-address-form');
 const secondaryAddressInput = document.getElementById('secondary-address');
@@ -328,7 +337,31 @@ function showView(view) {
   const isHome = view === 'home';
   homeScreen.hidden = !isHome;
   browsingView.hidden = isHome;
-  browsePanes.hidden = false;
+  const activeTab = tabs.get(activeTabId);
+  const showStaticNavigation = !isHome
+    && staticProxyMode
+    && activeTab
+    && activeTab.url !== 'about:blank'
+    && !isLocalAppUrl(activeTab.url)
+    && !isVoltexHomeUrl(activeTab.url);
+  staticNavigationView.hidden = !showStaticNavigation;
+  browsePanes.hidden = Boolean(showStaticNavigation);
+  if (showStaticNavigation) renderStaticNavigationView(activeTab.url);
+}
+
+function renderStaticNavigationView(value) {
+  const url = new URL(value);
+  const query = getDuckDuckGoSearchQuery(url.href) || getGoogleSearchQuery(url.href);
+  staticNavigationKind.textContent = query ? 'SEARCH' : 'WEBSITE';
+  staticNavigationTitle.textContent = query
+    ? `Search for “${query}”`
+    : url.hostname.replace(/^www\./, '');
+  staticNavigationMessage.textContent = query
+    ? 'Choose a search provider to view live results.'
+    : 'Open this address in a new browser tab to view the page.';
+  staticNavigationAddress.textContent = url.href;
+  staticSearchProviders.hidden = !query;
+  staticNavigationOpenButton.textContent = query ? 'Open current search' : 'Open externally';
 }
 
 function isVoltexHomeUrl(value) {
@@ -458,7 +491,10 @@ function updateTabTitle(id, url) {
   if (tab && isLocalEaglercraftUrl(tab.url)) {
     titleElement.textContent = 'Eaglercraft 1.8';
     tabElement.querySelector('.tab-select')?.setAttribute('aria-label', 'Eaglercraft Minecraft 1.8');
-    if (id === activeTabId) document.getElementById('primary-pane-title').textContent = 'Eaglercraft (Minecraft 1.8)';
+    if (id === activeTabId) {
+      document.getElementById('primary-pane-title').textContent = 'Eaglercraft (Minecraft 1.8)';
+      document.title = 'Minecraft 1.8';
+    }
     return;
   }
   if (tab && url !== tab.url && url !== 'about:blank') {
@@ -468,7 +504,9 @@ function updateTabTitle(id, url) {
   if (tab?.titleUrl !== tab?.url) tab.title = '';
 
   let title = tab?.title;
-  if (!title && tab?.url !== 'about:blank') {
+  if (tab && isVoltexHomeUrl(tab.url)) {
+    title = 'New Tab';
+  } else if (!title && tab?.url !== 'about:blank') {
     try {
       title = new URL(tab.url).hostname.replace(/^www\./, '');
     } catch {
@@ -477,7 +515,10 @@ function updateTabTitle(id, url) {
   }
   titleElement.textContent = title || 'New tab';
   tabElement.querySelector('.tab-select')?.setAttribute('aria-label', title || 'New tab');
-  if (id === activeTabId) document.getElementById('primary-pane-title').textContent = title || 'Active tab';
+  if (id === activeTabId) {
+    document.getElementById('primary-pane-title').textContent = title || 'Active tab';
+    document.title = title || 'New Tab';
+  }
 }
 
 function showTab(tab) {
@@ -530,8 +571,7 @@ function showTab(tab) {
         tab.frame.dataset.proxyUrl = 'about:blank';
       }
       setProxyStatus('error');
-      document.getElementById('proxy-mode-note').textContent = 'Open the current address using ↗.';
-      showView('home');
+      showView('browse');
       return;
     }
 
@@ -2816,10 +2856,10 @@ function showEntryGate() {
   entryGateStatus.textContent = '';
   entryGateStatus.dataset.state = '';
   gateCalculatorInput.value = '';
-  gateCalculatorResult.textContent = 'Ready';
+  gateCalculatorResult.textContent = '0';
   gateCalculatorResult.dataset.state = '';
   sessionCodeInput.value = '';
-  document.title = lockSettings.gateMode === 'calculator' ? 'Calculator' : 'Voltex Light';
+  document.title = 'New Tab';
   if (!entryGateDialog.open) entryGateDialog.showModal();
   if (lockSettings.gateMode === 'calculator') gateCalculatorInput.focus();
   else sessionCodeInput.focus();
@@ -2911,7 +2951,7 @@ function submitCalculatorGate(event) {
       showStudyDisguise();
       return;
     }
-    gateCalculatorResult.textContent = `Result: ${result}`;
+    gateCalculatorResult.textContent = String(result);
     gateCalculatorResult.dataset.state = 'success';
     entryGateStatus.textContent = '';
   } catch (error) {
@@ -3190,7 +3230,19 @@ function openActiveTabExternally() {
   const tab = tabs.get(activeTabId);
   if (tab && tab.url !== 'about:blank') window.open(tab.url, '_blank', 'noopener,noreferrer');
 }
+function openStaticSearch(provider) {
+  const tab = tabs.get(activeTabId);
+  const query = tab && (getDuckDuckGoSearchQuery(tab.url) || getGoogleSearchQuery(tab.url));
+  if (!query) return;
+  const destination = provider === 'bing'
+    ? `https://www.bing.com/search?q=${encodeURIComponent(query)}`
+    : `https://duckduckgo.com/?q=${encodeURIComponent(query)}`;
+  window.open(destination, '_blank', 'noopener,noreferrer');
+}
 openExternalTabButton.addEventListener('click', openActiveTabExternally);
+staticNavigationOpenButton.addEventListener('click', openActiveTabExternally);
+staticDuckDuckGoButton.addEventListener('click', () => openStaticSearch('duckduckgo'));
+staticBingButton.addEventListener('click', () => openStaticSearch('bing'));
 document.getElementById('brand-home').addEventListener('click', () => showView('home'));
 document.getElementById('home-button').addEventListener('click', () => showView('home'));
 document.getElementById('command-palette-button').addEventListener('click', openCommandPalette);
@@ -3208,9 +3260,18 @@ commandPaletteResults.addEventListener('click', (event) => {
   if (option) runPaletteCommand(option.dataset.command);
 });
 gateCalculatorForm.addEventListener('submit', submitCalculatorGate);
+gateCalculatorInput.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  gateCalculatorForm.requestSubmit();
+});
 gateCalculatorKeypad.addEventListener('click', (event) => {
   const key = event.target.closest('button[data-calc-key]')?.dataset.calcKey;
   if (!key) return;
+  if (key === 'equals') {
+    gateCalculatorForm.requestSubmit();
+    return;
+  }
   if (key === 'clear') gateCalculatorInput.value = '';
   else if (key === 'backspace') gateCalculatorInput.value = gateCalculatorInput.value.slice(0, -1);
   else gateCalculatorInput.value += key;
