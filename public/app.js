@@ -52,16 +52,11 @@ const commandPaletteInput = document.getElementById('command-palette-input');
 const commandPaletteResults = document.getElementById('command-palette-results');
 const commandPaletteStatus = document.getElementById('command-palette-status');
 const entryGateDialog = document.getElementById('entry-gate-dialog');
-const calculatorGate = document.getElementById('calculator-gate');
-const studyNotesGate = document.getElementById('study-notes-gate');
-const gateCalculatorForm = document.getElementById('gate-calculator-form');
-const gateCalculatorInput = document.getElementById('gate-calculator-input');
-const gateCalculatorResult = document.getElementById('gate-calculator-result');
-const gateCalculatorKeypad = document.getElementById('gate-calculator-keypad');
 const sessionCodeForm = document.getElementById('session-code-form');
 const sessionCodeInput = document.getElementById('session-code-input');
+const launcherKeypad = document.getElementById('launcher-keypad');
 const entryGateStatus = document.getElementById('entry-gate-status');
-const studyDisguise = document.getElementById('study-disguise');
+const studyWorkspace = document.getElementById('study-workspace');
 const glitchDialog = document.getElementById('glitch-dialog');
 const storageKeys = {
   bookmarks: 'voltex-bookmarks',
@@ -84,7 +79,6 @@ const lockSettingsKey = 'voltex-lock-settings';
 const sessionTokenKey = 'voltex-session-token';
 const defaultLockSettings = {
   pin: '3247',
-  gateMode: 'calculator',
   lockOnStartup: true,
   autoLock: false,
   autoLockTimeoutSeconds: 300,
@@ -92,10 +86,28 @@ const defaultLockSettings = {
 };
 let lockSettings = loadLockSettings();
 let appLocked = false;
-let studyDisguiseActive = false;
+let studyWorkspaceActive = false;
+let studyWorkspaceReturnsToLauncher = false;
 let autoLockTimer = null;
 let lastActivityAt = 0;
 const originalDocumentTitle = document.title;
+let adObserver = null;
+const adSlotConfigurations = {
+  small: {
+    key: '943154915fcd4b9670631d750dc3d8ce',
+    format: 'iframe',
+    height: 50,
+    width: 320,
+    script: 'https://bauval.org/22/943154915fcd4b9670631d750dc3d8ce',
+  },
+  large: {
+    key: 'a9cbc3a3ab1f1b1a4611d234639200e6',
+    format: 'iframe',
+    height: 90,
+    width: 728,
+    script: 'https://bauval.org/22/a9cbc3a3ab1f1b1a4611d234639200e6',
+  },
+};
 
 const shortcuts = [
   { name: 'Google', url: 'https://www.google.com', category: 'Search', icon: 'G', color: '#b7a2ff' },
@@ -147,6 +159,50 @@ function setDataStatus(message, state = 'success') {
   dataStatus.dataset.state = message ? state : '';
 }
 
+function loadAdSlot(slot) {
+  const config = adSlotConfigurations[slot.dataset.adSlot];
+  if (!config || slot.dataset.loaded === 'true' || studyWorkspaceActive) return;
+
+  const options = JSON.stringify({
+    key: config.key,
+    format: config.format,
+    height: config.height,
+    width: config.width,
+  });
+  const frame = document.createElement('iframe');
+  frame.title = `Sponsored banner ${config.width} by ${config.height}`;
+  frame.width = String(config.width);
+  frame.height = String(config.height);
+  frame.loading = 'lazy';
+  frame.referrerPolicy = 'no-referrer';
+  frame.setAttribute('sandbox', 'allow-scripts');
+  frame.srcdoc = `<!doctype html><html><head><meta name="referrer" content="no-referrer"></head><body style="margin:0"><script>window.atOptions=${options};</script><script async src="${config.script}"></script></body></html>`;
+  slot.replaceChildren(frame);
+  slot.dataset.loaded = 'true';
+}
+
+function enableAdSlots() {
+  if (adObserver || studyWorkspaceActive) return;
+  const slots = [...document.querySelectorAll('[data-ad-slot]')];
+  if (!slots.length) return;
+
+  if (!('IntersectionObserver' in window)) {
+    window.setTimeout(() => {
+      if (!studyWorkspaceActive) slots.forEach(loadAdSlot);
+    }, 350);
+    return;
+  }
+
+  adObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting || studyWorkspaceActive) continue;
+      adObserver.unobserve(entry.target);
+      loadAdSlot(entry.target);
+    }
+  }, { rootMargin: '160px' });
+  slots.forEach((slot) => adObserver.observe(slot));
+}
+
 function loadUiSettings() {
   try {
     const stored = localStorage.getItem(uiSettingsKey);
@@ -191,12 +247,9 @@ function loadLockSettings() {
     }
 
     return {
-      pin: typeof parsed.pin === 'string' && /^\d{4}$/.test(parsed.pin)
+      pin: typeof parsed.pin === 'string' && /^\d{4}$/.test(parsed.pin) && parsed.pin !== '7105'
         ? parsed.pin
         : defaultLockSettings.pin,
-      gateMode: ['calculator', 'session-code', 'study-notes'].includes(parsed.gateMode)
-        ? parsed.gateMode
-        : defaultLockSettings.gateMode,
       lockOnStartup: parsed.version === defaultLockSettings.version
         ? parsed.lockOnStartup === true
         : true,
@@ -1221,14 +1274,12 @@ function renderCustomizePanel() {
 }
 
 function renderAdminPanel() {
-  featurePanel.append(
-    createPanelHeader('Admin & entry codes', 'Local lock and disguise controls for this browser session.'),
-  );
+  featurePanel.append(createPanelHeader('Admin & entry codes', 'Manage the local workspace code and session behavior.'));
   const content = document.createElement('div');
   content.className = 'settings-layout';
   const gateCard = createSettingsCard(
     'Entry gate',
-    'The gate is stored locally and is not secure against browser developer tools or local storage access.',
+    'Section codes are listed on the launcher. The workspace code is stored locally and is not secure against browser developer tools or local storage access.',
   );
   const pin = document.createElement('input');
   pin.id = 'admin-pin-input';
@@ -1239,37 +1290,20 @@ function renderAdminPanel() {
   pin.autocomplete = 'off';
   pin.value = lockSettings.pin;
   const pinRow = createSettingsRow(
-    '4-digit unlock code',
-    'Default code is 3247. Used by both gate styles.',
+    '4-digit workspace code',
+    'Enter this code on the launcher to open the main Voltex workspace.',
     pin,
   );
   pin.addEventListener('input', () => {
     pin.value = pin.value.replace(/\D/g, '').slice(0, 4);
   });
   pin.addEventListener('change', () => {
-    if (!/^\d{4}$/.test(pin.value)) {
+    if (!/^\d{4}$/.test(pin.value) || pin.value === '7105') {
       pin.value = lockSettings.pin;
-      setDataStatus('Unlock code must contain exactly four digits.', 'error');
+      setDataStatus('Workspace code must be four digits and cannot match the Homework / Study code.', 'error');
       return;
     }
     if (!saveLockSettings({ pin: pin.value })) pin.value = lockSettings.pin;
-  });
-
-  const gateMode = createSettingsSelect(
-    'Gate disguise',
-    'Choose the calculator, study-notes, or direct session-code screen shown while locked.',
-    'admin-gate-mode',
-    [
-      ['calculator', 'Calculator Disguise'],
-      ['study-notes', 'Study Notes & Task List'],
-      ['session-code', '4-Digit Session Code'],
-    ],
-    lockSettings.gateMode,
-  );
-  gateMode.control.addEventListener('change', () => {
-    if (!saveLockSettings({ gateMode: gateMode.control.value })) {
-      gateMode.control.value = lockSettings.gateMode;
-    }
   });
 
   const startup = createSettingsToggle(
@@ -1310,7 +1344,7 @@ function renderAdminPanel() {
       timeout.control.value = String(lockSettings.autoLockTimeoutSeconds);
     }
   });
-  gateCard.append(pinRow, gateMode.row, startup.row, autoLock.row, timeout.row);
+  gateCard.append(pinRow, startup.row, autoLock.row, timeout.row);
   const rememberSession = createSettingsToggle(
     'Remember for this session',
     'Keep Voltex unlocked across reloads in this browser session only. Explicitly locking clears this session token.',
@@ -1328,24 +1362,24 @@ function renderAdminPanel() {
 
   const actionsCard = createSettingsCard(
     'Quick actions',
-    'Enter 333 directly in the calculator for the decoy view; normal math remains unaffected. Alt+Shift+B toggles study view.',
+    'Lock the workspace or open the Homework / Study section.',
   );
   const lockButton = document.createElement('button');
   lockButton.className = 'feature-button primary-action';
   lockButton.type = 'button';
   lockButton.textContent = 'Lock Voltex now';
   lockButton.addEventListener('click', lockApp);
-  const disguiseButton = document.createElement('button');
-  disguiseButton.className = 'feature-button';
-  disguiseButton.type = 'button';
-  disguiseButton.textContent = 'Open study disguise';
-  disguiseButton.addEventListener('click', () => toggleStudyDisguise());
+  const studyButton = document.createElement('button');
+  studyButton.className = 'feature-button';
+  studyButton.type = 'button';
+  studyButton.textContent = 'Open Homework / Study';
+  studyButton.addEventListener('click', () => showStudyWorkspace());
   const glitchButton = document.createElement('button');
   glitchButton.className = 'feature-button';
   glitchButton.type = 'button';
   glitchButton.textContent = 'Toggle glitch overlay';
   glitchButton.addEventListener('click', toggleGlitchOverlay);
-  actionsCard.append(lockButton, disguiseButton, glitchButton);
+  actionsCard.append(lockButton, studyButton, glitchButton);
 
   content.append(gateCard, actionsCard);
   featurePanel.appendChild(content);
@@ -2625,24 +2659,13 @@ function restoreAfterPrivacyScreen() {
 }
 
 function showEntryGate() {
-  entryGateDialog.setAttribute('aria-label', lockSettings.gateMode === 'calculator' ? 'Calculator' : 'Voltex lock screen');
-  calculatorGate.hidden = lockSettings.gateMode !== 'calculator';
-  studyNotesGate.hidden = lockSettings.gateMode !== 'study-notes';
-  sessionCodeForm.hidden = lockSettings.gateMode === 'calculator';
-  sessionCodeForm.querySelector('h2').textContent = lockSettings.gateMode === 'study-notes'
-    ? 'Unlock to continue'
-    : 'Enter 4-Digit Session Code';
-  sessionCodeForm.querySelector('p').hidden = lockSettings.gateMode === 'study-notes';
+  entryGateDialog.setAttribute('aria-label', 'Voltex Light code launcher');
   entryGateStatus.textContent = '';
   entryGateStatus.dataset.state = '';
-  gateCalculatorInput.value = '';
-  gateCalculatorResult.textContent = '0';
-  gateCalculatorResult.dataset.state = '';
   sessionCodeInput.value = '';
-  document.title = 'New Tab';
+  document.title = 'Voltex Light';
   if (!entryGateDialog.open) entryGateDialog.showModal();
-  if (lockSettings.gateMode === 'calculator') gateCalculatorInput.focus();
-  else sessionCodeInput.focus();
+  sessionCodeInput.focus();
 }
 
 function lockApp() {
@@ -2652,9 +2675,10 @@ function lockApp() {
   clearRememberedSession();
   if (commandPaletteDialog.open) commandPaletteDialog.close();
   if (glitchDialog.open) glitchDialog.close();
-  studyDisguiseActive = false;
-  studyDisguise.hidden = true;
-  document.body.classList.remove('study-disguise-active');
+  studyWorkspaceActive = false;
+  studyWorkspaceReturnsToLauncher = false;
+  studyWorkspace.hidden = true;
+  document.body.classList.remove('study-workspace-active');
   browserShell.hidden = true;
   suspendTabsForPrivacy();
   showEntryGate();
@@ -2666,6 +2690,7 @@ function unlockApp() {
   document.title = originalDocumentTitle;
   browserShell.hidden = false;
   restoreAfterPrivacyScreen();
+  enableAdSlots();
   resetAutoLockTimer();
   openPendingStartupDestination();
 }
@@ -2677,36 +2702,38 @@ function openPendingStartupDestination() {
   navigate(destination);
 }
 
-function showStudyDisguise() {
+function showStudyWorkspace(fromLauncher = false) {
   if (commandPaletteDialog.open) commandPaletteDialog.close();
   if (entryGateDialog.open) entryGateDialog.close();
   if (glitchDialog.open) glitchDialog.close();
   if (autoLockTimer !== null) window.clearTimeout(autoLockTimer);
   autoLockTimer = null;
-  studyDisguiseActive = true;
-  document.body.classList.add('study-disguise-active');
-  document.title = 'Study Notes';
+  studyWorkspaceReturnsToLauncher = fromLauncher;
+  if (!fromLauncher) appLocked = false;
+  studyWorkspaceActive = true;
+  document.body.classList.add('study-workspace-active');
+  document.title = 'Homework / Study · Voltex Light';
   browserShell.hidden = true;
-  studyDisguise.hidden = false;
+  studyWorkspace.hidden = false;
+  document.getElementById('return-from-study').textContent = fromLauncher
+    ? 'Return to launcher'
+    : 'Return to workspace';
   suspendTabsForPrivacy();
 }
 
-function leaveStudyDisguise() {
-  studyDisguiseActive = false;
-  studyDisguise.hidden = true;
-  document.body.classList.remove('study-disguise-active');
-  if (appLocked) {
+function leaveStudyWorkspace() {
+  studyWorkspaceActive = false;
+  studyWorkspace.hidden = true;
+  document.body.classList.remove('study-workspace-active');
+  if (studyWorkspaceReturnsToLauncher) {
+    studyWorkspaceReturnsToLauncher = false;
     showEntryGate();
     return;
   }
   document.title = originalDocumentTitle;
+  browserShell.hidden = false;
   restoreAfterPrivacyScreen();
   resetAutoLockTimer();
-}
-
-function toggleStudyDisguise() {
-  if (studyDisguiseActive) leaveStudyDisguise();
-  else showStudyDisguise();
 }
 
 function toggleGlitchOverlay() {
@@ -2714,39 +2741,18 @@ function toggleGlitchOverlay() {
   else glitchDialog.showModal();
 }
 
-function isValidUnlockCode(code) {
-  return code === lockSettings.pin || code === '3247' || code === '7105';
-}
-
-function submitCalculatorGate(event) {
+function submitLauncherCode(event) {
   event.preventDefault();
-  const expression = gateCalculatorInput.value.trim();
-  try {
-    const result = calculateExpression(expression);
-    if (isValidUnlockCode(expression)) {
-      unlockApp();
-      return;
-    }
-    if (expression === '333') {
-      showStudyDisguise();
-      return;
-    }
-    gateCalculatorResult.textContent = String(result);
-    gateCalculatorResult.dataset.state = 'success';
-    entryGateStatus.textContent = '';
-  } catch (error) {
-    gateCalculatorResult.textContent = error.message;
-    gateCalculatorResult.dataset.state = 'error';
+  const code = sessionCodeInput.value;
+  if (code === '7105') {
+    showStudyWorkspace(true);
+    return;
   }
-}
-
-function submitSessionCode(event) {
-  event.preventDefault();
-  if (isValidUnlockCode(sessionCodeInput.value)) {
+  if (code === lockSettings.pin) {
     unlockApp();
     return;
   }
-  entryGateStatus.textContent = 'Invalid 4-digit session code. Try again.';
+  entryGateStatus.textContent = 'Code not recognized. Choose the listed section or enter your workspace code.';
   entryGateStatus.dataset.state = 'error';
   sessionCodeInput.value = '';
   sessionCodeInput.focus();
@@ -2778,7 +2784,7 @@ function syncLeaveConfirmationListener() {
 function resetAutoLockTimer() {
   if (autoLockTimer !== null) window.clearTimeout(autoLockTimer);
   autoLockTimer = null;
-  if (!lockSettings.autoLock || appLocked || studyDisguiseActive) return;
+  if (!lockSettings.autoLock || appLocked || studyWorkspaceActive) return;
   autoLockTimer = window.setTimeout(() => {
     autoLockTimer = null;
     lockApp();
@@ -2787,7 +2793,7 @@ function resetAutoLockTimer() {
 
 function noteUserActivity() {
   if (uiSettings.confirmLeave) armLeaveConfirmation();
-  if (appLocked || studyDisguiseActive || !lockSettings.autoLock) return;
+  if (appLocked || studyWorkspaceActive || !lockSettings.autoLock) return;
   const now = Date.now();
   if (now - lastActivityAt < 700) return;
   lastActivityAt = now;
@@ -2815,17 +2821,12 @@ function handleAppKeydown(event) {
     openCommandPalette();
     return;
   }
-  if (event.altKey && event.shiftKey && event.key.toLowerCase() === 'b') {
+  if (event.key === 'Escape' && studyWorkspaceActive) {
     event.preventDefault();
-    toggleStudyDisguise();
+    leaveStudyWorkspace();
     return;
   }
-  if (event.key === 'Escape' && studyDisguiseActive) {
-    event.preventDefault();
-    leaveStudyDisguise();
-    return;
-  }
-  if (appLocked || studyDisguiseActive) return;
+  if (appLocked || studyWorkspaceActive) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'l') {
     event.preventDefault();
     addressInput.focus();
@@ -2837,8 +2838,7 @@ function handleAppKeydown(event) {
 }
 
 const paletteCommands = [
-  { command: '>cloak', label: 'Toggle the study disguise', run: toggleStudyDisguise },
-  { command: '>study', label: 'Open the study view', run: showStudyDisguise },
+  { command: '>study', label: 'Open Homework / Study', run: showStudyWorkspace },
   {
     command: '>potato',
     label: 'Toggle Potato Mode',
@@ -2847,7 +2847,6 @@ const paletteCommands = [
   { command: '>games', label: 'Open Games', run: () => openFeatureView('Games') },
   { command: '>tools', label: 'Open Tools', run: () => openFeatureView('Tools') },
   { command: '>admin', label: 'Open entry-code settings', run: () => openFeatureView('Admin') },
-  { command: '>panic', label: 'Quickly switch to the study view', run: showStudyDisguise },
   { command: '>lock', label: 'Lock Voltex', run: lockApp },
   { command: '>glitch', label: 'Toggle the visual glitch overlay', run: toggleGlitchOverlay },
   { command: '>home', label: 'Show shortcuts', run: showShortcutHome },
@@ -2887,7 +2886,7 @@ function runPaletteCommand(command) {
 }
 
 function openCommandPalette() {
-  if (appLocked || studyDisguiseActive) return;
+  if (appLocked || studyWorkspaceActive) return;
   commandPaletteInput.value = '';
   commandPaletteStatus.textContent = '';
   renderCommandPaletteResults();
@@ -2901,6 +2900,7 @@ function initializePrivacyControls() {
     return;
   }
   browserShell.hidden = false;
+  enableAdSlots();
   resetAutoLockTimer();
 }
 
@@ -3009,7 +3009,7 @@ document.getElementById('add-tab').addEventListener('click', createNewTab);
 document.getElementById('brand-home').addEventListener('click', () => showView('home'));
 document.getElementById('home-button').addEventListener('click', () => showView('home'));
 document.getElementById('command-palette-button').addEventListener('click', openCommandPalette);
-document.getElementById('quick-disguise-button').addEventListener('click', toggleStudyDisguise);
+document.getElementById('quick-study-button').addEventListener('click', () => showStudyWorkspace());
 document.getElementById('lock-app-button').addEventListener('click', lockApp);
 document.getElementById('close-command-palette').addEventListener('click', () => commandPaletteDialog.close());
 commandPaletteInput.addEventListener('input', renderCommandPaletteResults);
@@ -3022,30 +3022,20 @@ commandPaletteResults.addEventListener('click', (event) => {
   const option = event.target.closest('button[data-command]');
   if (option) runPaletteCommand(option.dataset.command);
 });
-gateCalculatorForm.addEventListener('submit', submitCalculatorGate);
-gateCalculatorInput.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter') return;
-  event.preventDefault();
-  gateCalculatorForm.requestSubmit();
-});
-gateCalculatorKeypad.addEventListener('click', (event) => {
-  const key = event.target.closest('button[data-calc-key]')?.dataset.calcKey;
-  if (!key) return;
-  if (key === 'equals') {
-    gateCalculatorForm.requestSubmit();
-    return;
-  }
-  if (key === 'clear') gateCalculatorInput.value = '';
-  else if (key === 'backspace') gateCalculatorInput.value = gateCalculatorInput.value.slice(0, -1);
-  else gateCalculatorInput.value += key;
-  gateCalculatorInput.focus();
-});
 sessionCodeInput.addEventListener('input', () => {
   sessionCodeInput.value = sessionCodeInput.value.replace(/\D/g, '').slice(0, 4);
 });
-sessionCodeForm.addEventListener('submit', submitSessionCode);
+launcherKeypad.addEventListener('click', (event) => {
+  const key = event.target.closest('button[data-launcher-key]')?.dataset.launcherKey;
+  if (!key) return;
+  if (key === 'clear') sessionCodeInput.value = '';
+  else if (key === 'backspace') sessionCodeInput.value = sessionCodeInput.value.slice(0, -1);
+  else if (sessionCodeInput.value.length < 4) sessionCodeInput.value += key;
+  sessionCodeInput.focus();
+});
+sessionCodeForm.addEventListener('submit', submitLauncherCode);
 entryGateDialog.addEventListener('cancel', (event) => event.preventDefault());
-document.getElementById('return-from-study').addEventListener('click', leaveStudyDisguise);
+document.getElementById('return-from-study').addEventListener('click', leaveStudyWorkspace);
 document.getElementById('dismiss-glitch').addEventListener('click', () => glitchDialog.close());
 document.getElementById('back-button').addEventListener('click', goBack);
 document.getElementById('forward-button').addEventListener('click', goForward);

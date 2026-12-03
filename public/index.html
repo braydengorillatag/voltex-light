@@ -82,7 +82,7 @@
             </select>
           </label>
           <button id="command-palette-button" class="feature-button" type="button" title="Command palette (Ctrl/Cmd+K)">Commands</button>
-          <button id="quick-disguise-button" class="feature-button" type="button" title="Quick disguise (Alt+Shift+B)">Study view</button>
+          <button id="quick-study-button" class="feature-button" type="button" title="Open the Homework / Study section">Homework / Study</button>
           <button id="lock-app-button" class="feature-button" type="button">Lock</button>
           <button id="feedback-button" class="feature-button" type="button">Feedback</button>
           <button id="export-button" class="feature-button" type="button">Export HTML</button>
@@ -114,6 +114,14 @@
             <div id="shortcuts-grid" class="shortcuts-grid"></div>
           </section>
           <section id="feature-panel" class="feature-panel" aria-live="polite" hidden></section>
+          <section id="home-ad-slots" class="home-ad-slots" aria-label="Sponsored content">
+            <div class="ad-slot ad-slot-small" data-ad-slot="small" aria-label="Sponsored banner, 320 by 50">
+              <span class="ad-slot-label">Sponsored</span>
+            </div>
+            <div class="ad-slot ad-slot-large" data-ad-slot="large" aria-label="Sponsored banner, 728 by 90">
+              <span class="ad-slot-label">Sponsored</span>
+            </div>
+          </section>
           <p class="home-footnote"><span class="footnote-dot"></span><span id="proxy-mode-note">Your shortcuts and local tools are ready.</span></p>
         </div>
       </section>
@@ -180,59 +188,44 @@
     </div>
   </dialog>
 
-  <dialog id="entry-gate-dialog" class="entry-gate-dialog" aria-label="Calculator">
+  <dialog id="entry-gate-dialog" class="entry-gate-dialog" aria-label="Voltex Light code launcher">
     <div class="entry-gate-card">
-      <section id="calculator-gate" class="calculator-gate">
-        <h2>Calculator</h2>
-        <form id="gate-calculator-form" class="gate-calculator-form">
-          <input id="gate-calculator-input" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Calculator expression" />
-        </form>
-        <output id="gate-calculator-result" class="gate-calculator-result" aria-live="polite">0</output>
-        <div id="gate-calculator-keypad" class="gate-calculator-keypad" aria-label="Calculator keys">
-          <button type="button" data-calc-key="7">7</button>
-          <button type="button" data-calc-key="8">8</button>
-          <button type="button" data-calc-key="9">9</button>
-          <button type="button" data-calc-key="/">÷</button>
-          <button type="button" data-calc-key="4">4</button>
-          <button type="button" data-calc-key="5">5</button>
-          <button type="button" data-calc-key="6">6</button>
-          <button type="button" data-calc-key="*">×</button>
-          <button type="button" data-calc-key="1">1</button>
-          <button type="button" data-calc-key="2">2</button>
-          <button type="button" data-calc-key="3">3</button>
-          <button type="button" data-calc-key="-">−</button>
-          <button type="button" data-calc-key="0">0</button>
-          <button type="button" data-calc-key=".">.</button>
-          <button type="button" data-calc-key="clear">C</button>
-          <button type="button" data-calc-key="+">+</button>
-          <button class="gate-wide-key" type="button" data-calc-key="backspace" aria-label="Delete last character">⌫</button>
-          <button class="gate-equals gate-wide-key" type="button" data-calc-key="equals">=</button>
+      <h2>Open a Voltex section</h2>
+      <p class="launcher-intro">Enter a section code or your configured workspace code.</p>
+      <form id="session-code-form" class="launcher-code-form">
+        <label class="sr-only" for="session-code-input">Section or workspace code</label>
+        <input id="session-code-input" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" placeholder="4-digit code" aria-label="Section or workspace code" />
+        <div id="launcher-keypad" class="launcher-keypad" aria-label="Numeric keypad">
+          <button type="button" data-launcher-key="1">1</button>
+          <button type="button" data-launcher-key="2">2</button>
+          <button type="button" data-launcher-key="3">3</button>
+          <button type="button" data-launcher-key="4">4</button>
+          <button type="button" data-launcher-key="5">5</button>
+          <button type="button" data-launcher-key="6">6</button>
+          <button type="button" data-launcher-key="7">7</button>
+          <button type="button" data-launcher-key="8">8</button>
+          <button type="button" data-launcher-key="9">9</button>
+          <button type="button" data-launcher-key="clear">Clear</button>
+          <button type="button" data-launcher-key="0">0</button>
+          <button type="button" data-launcher-key="backspace" aria-label="Delete last digit">⌫</button>
         </div>
-      </section>
-      <section id="study-notes-gate" class="study-notes-gate" aria-label="Study notes lock screen" hidden>
-        <span class="study-gate-label">TODAY'S NOTES</span>
-        <h2>Study list</h2>
-        <ul>
-          <li><span aria-hidden="true">✓</span> Review class notes</li>
-          <li><span aria-hidden="true">✓</span> Finish the next assignment</li>
-          <li><span aria-hidden="true">○</span> Take a short break</li>
-        </ul>
-        <p>Enter your session code to continue.</p>
-      </section>
-      <form id="session-code-form" class="session-code-gate" hidden>
-        <h2>Enter 4-Digit Session Code</h2>
-        <p>Enter your session code to continue.</p>
-        <input id="session-code-input" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" aria-label="4-digit session code" />
-        <button class="feature-button primary-action" type="submit">Continue</button>
+        <button class="feature-button primary-action launcher-submit" type="submit">Continue</button>
       </form>
+      <section class="launcher-code-list" aria-labelledby="launcher-code-heading">
+        <h3 id="launcher-code-heading">Section codes</h3>
+        <ul>
+          <li><code>7105</code><span>Homework / Study</span></li>
+        </ul>
+        <p>To open the main Voltex workspace, enter its configured code.</p>
+      </section>
       <p id="entry-gate-status" class="entry-gate-status" role="status" aria-live="polite"></p>
     </div>
   </dialog>
 
-  <section id="study-disguise" class="study-disguise" aria-label="Study workspace" hidden>
+  <section id="study-workspace" class="study-workspace" aria-label="Homework and study section" hidden>
     <header class="study-toolbar">
-      <div><strong>Study Notes</strong><span>Biology · Unit 4</span></div>
-      <button id="return-from-study" type="button">Return</button>
+      <div><strong>Homework / Study</strong><span>Voltex Light section · Biology, Unit 4</span></div>
+      <button id="return-from-study" type="button">Return to launcher</button>
     </header>
     <main class="study-document">
       <p class="study-eyebrow">CLASS NOTES · NOVEMBER 21</p>

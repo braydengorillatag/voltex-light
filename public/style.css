@@ -884,6 +884,57 @@ input:focus-visible {
   font-size: 10px;
 }
 
+.home-ad-slots {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 22px auto 0;
+}
+
+.ad-slot {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid #292a32;
+  border-radius: 8px;
+  background: rgb(29 30 37 / 70%);
+}
+
+.ad-slot-small {
+  width: min(320px, 100%);
+  height: 50px;
+}
+
+.ad-slot-large {
+  width: min(728px, 100%);
+  height: 90px;
+}
+
+.ad-slot iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.ad-slot-label {
+  color: #777983;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
 .feature-panel[hidden],
 #shortcuts-section[hidden] {
   display: none;
@@ -1812,7 +1863,7 @@ body[data-layout="minimal"] .feature-actions > :not(.layout-control) {
 }
 
 .entry-gate-dialog {
-  width: min(350px, calc(100vw - 24px));
+  width: min(420px, calc(100vw - 24px));
   border-color: #3b3d43;
   border-radius: 12px;
   background: #202126;
@@ -1830,13 +1881,13 @@ body[data-layout="minimal"] .feature-actions > :not(.layout-control) {
   letter-spacing: 0;
 }
 
-.gate-calculator-form {
-  display: flex;
-  gap: 0;
+.launcher-intro {
+  margin: -5px 0 14px;
+  color: #a7a8b1;
+  font-size: 12px;
 }
 
-.gate-calculator-form input,
-.session-code-gate input,
+.launcher-code-form input,
 .setting-text-input {
   min-width: 0;
   min-height: 42px;
@@ -1847,15 +1898,22 @@ body[data-layout="minimal"] .feature-actions > :not(.layout-control) {
   color: #f3f3f5;
 }
 
-.gate-calculator-form input {
-  flex: 1;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  text-align: right;
+.launcher-code-form input {
+  width: 100%;
+  margin-bottom: 10px;
+  font-size: 18px;
+  letter-spacing: 0.3em;
+  text-align: center;
 }
 
-.gate-calculator-keypad button {
-  min-width: 42px;
-  min-height: 42px;
+.launcher-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.launcher-keypad button {
+  min-height: 40px;
   border: 1px solid #44464c;
   border-radius: 7px;
   background: #303238;
@@ -1863,52 +1921,53 @@ body[data-layout="minimal"] .feature-actions > :not(.layout-control) {
   font-size: 14px;
 }
 
-.gate-calculator-result {
-  display: block;
-  min-height: 27px;
-  padding: 5px 2px;
-  color: #c4c6cc;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
+.launcher-submit {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 9px;
 }
 
-.gate-calculator-result[data-state="error"] {
-  color: var(--danger);
+.launcher-code-list {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #393a43;
 }
 
-.gate-calculator-keypad {
+.launcher-code-list h3 {
+  margin: 0 0 9px;
+  color: #c9c6d0;
+  font-size: 12px;
+}
+
+.launcher-code-list ul {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.gate-calculator-keypad .gate-equals {
-  border-color: #527bb9;
-  background: #426ba7;
-  color: #fff;
+.launcher-code-list li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 10px;
+  border: 1px solid #393a43;
+  border-radius: 8px;
+  color: #e8e8eb;
+  font-size: 12px;
 }
 
-.gate-calculator-keypad .gate-wide-key {
-  grid-column: span 2;
+.launcher-code-list code {
+  color: var(--mint);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
 }
 
-.session-code-gate p {
-  margin: -7px 0 12px;
+.launcher-code-list p {
+  margin: 10px 0 0;
   color: #92939d;
   font-size: 11px;
-}
-
-.session-code-gate input {
-  width: 100%;
-  margin-bottom: 9px;
-  font-size: 18px;
-  letter-spacing: 0.45em;
-  text-align: center;
-}
-
-.session-code-gate button {
-  width: 100%;
-  min-height: 38px;
 }
 
 .entry-gate-status {
@@ -1918,56 +1977,8 @@ body[data-layout="minimal"] .feature-actions > :not(.layout-control) {
   font-size: 11px;
 }
 
-.calculator-gate[hidden],
-.session-code-gate[hidden],
-.study-notes-gate[hidden],
-.study-disguise[hidden] {
+.study-workspace[hidden] {
   display: none !important;
-}
-
-.study-notes-gate {
-  padding: 17px;
-  border: 1px solid #393a43;
-  border-radius: 11px;
-  background: linear-gradient(145deg, rgb(31 34 39 / 94%), rgb(20 21 25 / 96%));
-}
-
-.study-gate-label {
-  color: var(--mint);
-  font-size: 9px;
-  font-weight: 750;
-  letter-spacing: 0.13em;
-}
-
-.study-notes-gate h2 {
-  margin-top: 7px;
-}
-
-.study-notes-gate ul {
-  display: grid;
-  gap: 9px;
-  margin: 0 0 14px;
-  padding: 0;
-  color: #d3d1d8;
-  font-size: 11px;
-  list-style: none;
-}
-
-.study-notes-gate li {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.study-notes-gate li span {
-  color: var(--mint);
-  font-size: 13px;
-}
-
-.study-notes-gate p {
-  margin: 0;
-  color: #92939d;
-  font-size: 10px;
 }
 
 .browser-shell[hidden] {
@@ -1980,7 +1991,7 @@ body[data-layout="minimal"] .feature-actions > :not(.layout-control) {
   text-align: center;
 }
 
-.study-disguise {
+.study-workspace {
   position: fixed;
   z-index: 2000;
   inset: 0;
@@ -1990,7 +2001,7 @@ body[data-layout="minimal"] .feature-actions > :not(.layout-control) {
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
-body.study-disguise-active .desktop-dock {
+body.study-workspace-active .desktop-dock {
   display: none !important;
 }
 
