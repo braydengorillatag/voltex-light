@@ -35,6 +35,7 @@ app.get('/', (req, res, next) => {
   if (!['http:', 'https:'].includes(url.protocol)) {
     return res.status(400).type('text').send('Only HTTP and HTTPS destinations are supported.');
   }
+  res.setHeader('Cache-Control', 'no-store');
   return next();
 });
 

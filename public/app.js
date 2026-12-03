@@ -19,7 +19,6 @@ const mainIframe = document.getElementById('main-iframe');
 const primaryPane = mainIframe.parentElement;
 const addressForm = document.getElementById('address-form');
 const addressInput = document.getElementById('address');
-const openExternalTabButton = document.getElementById('open-external-tab');
 const configuredBackendOriginText = document.querySelector('meta[name="voltex-backend-origin"]')?.content.trim() || '';
 function normalizeBackendOrigin(value) {
   const server = new URL(value.trim());
@@ -42,15 +41,6 @@ const shortcutsGrid = document.getElementById('shortcuts-grid');
 const backButton = document.getElementById('back-button');
 const forwardButton = document.getElementById('forward-button');
 const browsePanes = document.getElementById('browse-panes');
-const staticNavigationView = document.getElementById('static-navigation-view');
-const staticNavigationKind = document.getElementById('static-navigation-kind');
-const staticNavigationTitle = document.getElementById('static-navigation-title');
-const staticNavigationMessage = document.getElementById('static-navigation-message');
-const staticNavigationAddress = document.getElementById('static-navigation-address');
-const staticSearchProviders = document.getElementById('static-search-providers');
-const staticNavigationOpenButton = document.getElementById('static-navigation-open');
-const staticDuckDuckGoButton = document.getElementById('static-search-duckduckgo');
-const staticBingButton = document.getElementById('static-search-bing');
 const secondaryPane = document.getElementById('secondary-pane');
 const secondaryAddressForm = document.getElementById('secondary-address-form');
 const secondaryAddressInput = document.getElementById('secondary-address');
@@ -337,31 +327,7 @@ function showView(view) {
   const isHome = view === 'home';
   homeScreen.hidden = !isHome;
   browsingView.hidden = isHome;
-  const activeTab = tabs.get(activeTabId);
-  const showStaticNavigation = !isHome
-    && staticProxyMode
-    && activeTab
-    && activeTab.url !== 'about:blank'
-    && !isLocalAppUrl(activeTab.url)
-    && !isVoltexHomeUrl(activeTab.url);
-  staticNavigationView.hidden = !showStaticNavigation;
-  browsePanes.hidden = Boolean(showStaticNavigation);
-  if (showStaticNavigation) renderStaticNavigationView(activeTab.url);
-}
-
-function renderStaticNavigationView(value) {
-  const url = new URL(value);
-  const query = getDuckDuckGoSearchQuery(url.href) || getGoogleSearchQuery(url.href);
-  staticNavigationKind.textContent = query ? 'SEARCH' : 'WEBSITE';
-  staticNavigationTitle.textContent = query
-    ? `Search for “${query}”`
-    : url.hostname.replace(/^www\./, '');
-  staticNavigationMessage.textContent = query
-    ? 'Choose a search provider to view live results.'
-    : 'Open this address in a new browser tab to view the page.';
-  staticNavigationAddress.textContent = url.href;
-  staticSearchProviders.hidden = !query;
-  staticNavigationOpenButton.textContent = query ? 'Open current search' : 'Open externally';
+  browsePanes.hidden = false;
 }
 
 function isVoltexHomeUrl(value) {
@@ -405,11 +371,10 @@ function clearTabLoadTimer(tab) {
 function showTabLoadTimeout(tab, requestedUrl) {
   if (!tab || tab.url !== requestedUrl) return;
   tab.loadTimer = null;
-  if (showDuckDuckGoFallback(tab.id)) return;
-  tab.loadError = 'This page did not finish loading in the embedded view. The site may block framing, or the connection may be slow. Check proxy status, retry, or open the site in a new tab.';
+  tab.loadError = 'This page did not finish loading in the active view.';
   if (tab.id === activeTabId) {
     setProxyStatus('error');
-    showView('home');
+    showView('browse');
   }
 }
 
@@ -482,52 +447,25 @@ function refreshTabUnloadTimers() {
   }
 }
 
-function updateTabTitle(id, url) {
+function updateTabTitle(id) {
   const tabElement = tabBar.querySelector(`.tab[data-id="${id}"]`);
   const titleElement = tabElement?.querySelector('.tab-title');
   if (!titleElement) return;
 
-  const tab = tabs.get(id);
-  if (tab && isLocalEaglercraftUrl(tab.url)) {
-    titleElement.textContent = 'Eaglercraft 1.8';
-    tabElement.querySelector('.tab-select')?.setAttribute('aria-label', 'Eaglercraft Minecraft 1.8');
-    if (id === activeTabId) {
-      document.getElementById('primary-pane-title').textContent = 'Eaglercraft (Minecraft 1.8)';
-      document.title = 'Minecraft 1.8';
-    }
-    return;
-  }
-  if (tab && url !== tab.url && url !== 'about:blank') {
-    tab.title = url;
-    tab.titleUrl = tab.url;
-  }
-  if (tab?.titleUrl !== tab?.url) tab.title = '';
-
-  let title = tab?.title;
-  if (tab && isVoltexHomeUrl(tab.url)) {
-    title = 'New Tab';
-  } else if (!title && tab?.url !== 'about:blank') {
-    try {
-      title = new URL(tab.url).hostname.replace(/^www\./, '');
-    } catch {
-      title = tab.url;
-    }
-  }
-  titleElement.textContent = title || 'New tab';
-  tabElement.querySelector('.tab-select')?.setAttribute('aria-label', title || 'New tab');
+  titleElement.textContent = 'New tab';
+  tabElement.querySelector('.tab-select')?.setAttribute('aria-label', 'New tab');
   if (id === activeTabId) {
-    document.getElementById('primary-pane-title').textContent = title || 'Active tab';
-    document.title = title || 'New Tab';
+    document.getElementById('primary-pane-title').textContent = 'Active tab';
+    document.title = 'New Tab';
   }
 }
 
 function showTab(tab) {
   if (!tab) return;
   addressInput.value = tab.url === 'about:blank' ? '' : tab.url;
-  updateTabTitle(tab.id, tab.url);
+  updateTabTitle(tab.id);
   updateHistoryButtons(tab);
   updateBookmarkButton(tab.url);
-  openExternalTabButton.disabled = tab.url === 'about:blank' || isLocalAppUrl(tab.url);
 
   for (const [tabId, openTab] of tabs) {
     openTab.frame.hidden = tabId !== tab.id;
@@ -566,9 +504,9 @@ function showTab(tab) {
   if (!proxyReady) {
     if (staticProxyMode) {
       clearTabLoadTimer(tab);
-      if (tab.frame.dataset.proxyUrl !== 'about:blank') {
-        tab.frame.src = 'about:blank';
-        tab.frame.dataset.proxyUrl = 'about:blank';
+      if (tab.frame.dataset.proxyUrl !== tab.url) {
+        tab.frame.src = tab.url;
+        tab.frame.dataset.proxyUrl = tab.url;
       }
       setProxyStatus('error');
       showView('browse');
@@ -591,8 +529,6 @@ function createTab(id, url = 'about:blank') {
     url,
     history: [url],
     historyIndex: 0,
-    title: '',
-    titleUrl: '',
     unloadTimer: null,
     unloaded: false,
     loadTimer: null,
@@ -636,7 +572,6 @@ function createTab(id, url = 'about:blank') {
     if (id === activeTabId) {
       setProxyStatus('ready');
     }
-    inspectProxiedPage(id, frame);
     trackFrameActivity(frame);
   });
   frame.addEventListener('error', () => handleProxiedFrameError(id));
@@ -729,28 +664,6 @@ function searchUrl(query) {
   return `https://duckduckgo.com/?q=${encodeURIComponent(query)}`;
 }
 
-function fallbackSearchUrl(query) {
-  return `https://www.bing.com/search?q=${encodeURIComponent(query)}`;
-}
-
-function getSearchQuery(url, hostnamePattern) {
-  try {
-    const parsedUrl = new URL(url);
-    if (!hostnamePattern.test(parsedUrl.hostname)) return null;
-    return parsedUrl.searchParams.get('q');
-  } catch {
-    return null;
-  }
-}
-
-function getGoogleSearchQuery(url) {
-  return getSearchQuery(url, /(?:^|\.)google\./i);
-}
-
-function getDuckDuckGoSearchQuery(url) {
-  return getSearchQuery(url, /(?:^|\.)duckduckgo\.com$/i);
-}
-
 function normalizeUrl(input) {
   const value = input.trim();
   if (!value) return null;
@@ -817,8 +730,6 @@ function navigate(input) {
   tab.history.push(url);
   tab.historyIndex = tab.history.length - 1;
   tab.url = url;
-  tab.title = '';
-  tab.titleUrl = '';
   tab.loadError = '';
   recordHistory(url);
   if (proxyReady) {
@@ -851,8 +762,6 @@ function goBack() {
   if (!tab || tab.historyIndex <= 0) return;
   tab.historyIndex -= 1;
   tab.url = tab.history[tab.historyIndex];
-  tab.title = '';
-  tab.titleUrl = '';
   tab.loadError = '';
   showTab(tab);
 }
@@ -862,8 +771,6 @@ function goForward() {
   if (!tab || tab.historyIndex >= tab.history.length - 1) return;
   tab.historyIndex += 1;
   tab.url = tab.history[tab.historyIndex];
-  tab.title = '';
-  tab.titleUrl = '';
   tab.loadError = '';
   showTab(tab);
 }
@@ -879,35 +786,12 @@ function reloadTab() {
   }
   if (!proxyReady && !staticProxyMode) return;
   if (staticProxyMode) {
+    tab.frame.dataset.proxyUrl = '';
     showTab(tab);
     return;
   }
   tab.loadError = '';
   navigateTabFrame(tab, true);
-}
-
-function showDuckDuckGoFallback(tabId) {
-  const tab = tabs.get(tabId);
-  const query = tab && getDuckDuckGoSearchQuery(tab.url);
-  if (!tab || !query) return false;
-
-  const fallbackUrl = fallbackSearchUrl(query);
-  tab.history = tab.history.slice(0, tab.historyIndex + 1);
-  tab.history.push(fallbackUrl);
-  tab.historyIndex = tab.history.length - 1;
-  tab.url = fallbackUrl;
-  tab.title = '';
-  tab.titleUrl = '';
-  tab.loadError = '';
-  recordHistory(fallbackUrl);
-  tab.frame.dataset.proxyUrl = '';
-  if (tabId === activeTabId) {
-    addressInput.value = fallbackUrl;
-    updateHistoryButtons(tab);
-    setProxyStatus('connecting');
-  }
-  navigateTabFrame(tab);
-  return true;
 }
 
 function renderShortcuts() {
@@ -958,9 +842,9 @@ function toggleBookmark() {
     bookmarks.splice(existingIndex, 1);
     setDataStatus('Bookmark removed.');
   } else {
-    let title = tab.title;
+    let title;
     try {
-      title ||= new URL(tab.url).hostname.replace(/^www\./, '');
+      title = new URL(tab.url).hostname.replace(/^www\./, '');
     } catch {
       title = tab.url;
     }
@@ -2064,76 +1948,6 @@ async function setupProxy() {
   }
 }
 
-function inspectProxiedPage(tabId, frame) {
-  const tab = tabs.get(tabId);
-  if (!tab || tab.url === 'about:blank') return;
-
-  try {
-    const responseDocument = frame.contentDocument;
-    const responseUrl = responseDocument?.URL?.toLowerCase() || '';
-    const requestedUrl = new URL(tab.url);
-    const isGooglePage = /google\./i.test(requestedUrl.hostname);
-    const responseText = responseDocument?.body?.textContent?.slice(0, 5000) || '';
-    const responseContent = `${responseDocument?.title || ''}\n${responseText}`;
-    const isGoogleVerification = isGooglePage && (
-      responseUrl.includes('/sorry/index')
-      || /unusual traffic|automated queries|recaptcha|not a robot/i.test(responseContent)
-    );
-    if (isGoogleVerification) {
-      const query = getGoogleSearchQuery(tab.url);
-      if (query) {
-        const fallbackUrl = fallbackSearchUrl(query);
-        console.warn('Google showed a verification page; retrying the search with Bing.');
-        tab.history = tab.history.slice(0, tab.historyIndex + 1);
-        tab.history.push(fallbackUrl);
-        tab.historyIndex = tab.history.length - 1;
-        tab.url = fallbackUrl;
-        tab.title = '';
-        tab.titleUrl = '';
-        tab.loadError = '';
-        recordHistory(fallbackUrl);
-        tab.frame.dataset.proxyUrl = '';
-        navigateTabFrame(tab);
-        if (tabId === activeTabId) {
-          addressInput.value = fallbackUrl;
-          updateHistoryButtons(tab);
-          setProxyStatus('ready');
-        }
-        return;
-      }
-
-      tab.loadError = 'Google showed a verification page. Search again from the address bar; Voltex uses DuckDuckGo for searches.';
-      if (tabId === activeTabId) {
-        setProxyStatus('error');
-      }
-      return;
-    }
-
-    const isDuckDuckGoChallenge = getDuckDuckGoSearchQuery(tab.url)
-      && (
-        /\/(?:anomaly|captcha|challenge|sorry\/index)(?:[/?#.]|$)/i.test(responseUrl)
-        || /bots use duckduckgo|complete the following challenge|verify that you are human|unusual traffic|too many requests|rate.?limit|temporarily blocked/i.test(responseContent)
-      );
-    if (isDuckDuckGoChallenge && showDuckDuckGoFallback(tabId)) {
-      return;
-    }
-
-    tab.loadError = '';
-    const title = responseDocument?.title?.trim();
-    if (title && title !== 'about:blank') updateTabTitle(tabId, title);
-    if (tabId === activeTabId) {
-      if (proxyReady) setProxyStatus('ready');
-    }
-  } catch (error) {
-    console.error('Could not inspect the proxied page response:', error);
-    tab.loadError = error.message || 'The proxy response could not be inspected.';
-    if (tabId === activeTabId) {
-      setProxyStatus('error');
-      showView('home');
-    }
-  }
-}
-
 function handleProxiedFrameError(tabId) {
   const tab = tabs.get(tabId);
   if (!tab) return;
@@ -2144,25 +1958,24 @@ function handleProxiedFrameError(tabId) {
       : 'This local Voltex page could not be loaded. Confirm the page exists on this host and retry.';
     if (tabId === activeTabId) {
       setProxyStatus('error');
-      showView('home');
+      showView('browse');
     }
     return;
   }
   if (staticProxyMode) {
-    tab.loadError = 'This external page is not available in the current view.';
+    tab.loadError = 'The page could not be loaded in the active view.';
     if (tabId === activeTabId) {
       setProxyStatus('error');
-      showView('home');
+      showView('browse');
     }
     return;
   }
   const error = new Error(`The embedded Scramjet frame failed to load ${tab.url}.`);
   console.error('Scramjet iframe navigation failed:', error);
-  if (showDuckDuckGoFallback(tabId)) return;
-  tab.loadError = 'The embedded page could not be loaded. The site may block framing, or the proxy connection may have failed. Check Scramjet/Wisp status, retry, or open the site in a new tab.';
+  tab.loadError = 'The page could not be loaded in the active view.';
   if (tabId === activeTabId) {
     setProxyStatus('error');
-    showView('home');
+    showView('browse');
   }
 }
 
@@ -2380,8 +2193,6 @@ function exportHtml() {
         <span id="browser-status" role="status" aria-live="polite">Choose a shortcut or enter a URL to open it in this tab.</span>
       </div>
       <div id="tab-actions" class="tab-actions" hidden>
-        <a id="open-external" class="action-link" href="#" target="_blank" rel="noopener noreferrer">Open externally ↗</a>
-        <button id="fallback-search" type="button" hidden>Try Bing instead</button>
         <button id="copy-address" type="button">Copy address</button>
       </div>
     </section>
@@ -2396,7 +2207,7 @@ function exportHtml() {
       <div id="shortcut-grid" class="grid">${cards}</div>
       <p id="empty-state" hidden>No shortcuts match. Try another search or category.</p>
     </section>
-    <footer>Some websites block iframe embedding. Use “Open externally” if a site does not load here.</footer>
+    <footer>Addresses open in the active tab.</footer>
   </main>
   <script>
     (() => {
@@ -2414,29 +2225,13 @@ function exportHtml() {
       const reloadButton = document.getElementById('reload-button');
       const browserStatus = document.getElementById('browser-status');
       const tabActions = document.getElementById('tab-actions');
-      const externalLink = document.getElementById('open-external');
       const copyAddressButton = document.getElementById('copy-address');
-      const fallbackSearchButton = document.getElementById('fallback-search');
       const cards = Array.from(document.querySelectorAll('.shortcut'));
       const filters = Array.from(document.querySelectorAll('.filter'));
       const emptyState = document.getElementById('empty-state');
       const shortcutCount = document.getElementById('shortcut-count');
       function setStatus(message) {
         browserStatus.textContent = message;
-      }
-
-      function getDuckDuckGoSearchQuery(url) {
-        try {
-          const parsedUrl = new URL(url);
-          if (!/(?:^|\.)duckduckgo\\.com$/i.test(parsedUrl.hostname)) return null;
-          return parsedUrl.searchParams.get('q');
-        } catch {
-          return null;
-        }
-      }
-
-      function fallbackSearchUrl(query) {
-        return 'https://www.bing.com/search?q=' + encodeURIComponent(query);
       }
 
       function applyShortcutFilters() {
@@ -2486,11 +2281,6 @@ function exportHtml() {
         forwardButton.disabled = !tab || tab.historyIndex >= tab.history.length - 1;
         reloadButton.disabled = !tab || tab.url === 'about:blank';
         tabActions.hidden = !tab || tab.url === 'about:blank';
-        fallbackSearchButton.hidden = !tab || !getDuckDuckGoSearchQuery(tab.url);
-        if (tab && tab.url !== 'about:blank') {
-          externalLink.href = tab.url;
-          externalLink.setAttribute('aria-label', 'Open ' + tab.url + ' in a separate browser tab');
-        }
       }
 
       function showTab(tab) {
@@ -2508,14 +2298,14 @@ function exportHtml() {
 
         if (tab.url === 'about:blank') {
           setStatus('Choose a shortcut or enter a URL to open it in this tab.');
-        } else if (getDuckDuckGoSearchQuery(tab.url)) {
-          setStatus('Searching with DuckDuckGo. If results are blocked, use Bing or open the search externally.');
+        } else if (/duckduckgo\.com/i.test(tab.url)) {
+          setStatus('Searching with DuckDuckGo.');
         } else if (tab.proxyAttempt && tab.loaded) {
           setStatus('A response was received through the Voltex proxy.');
         } else if (tab.loaded) {
-          setStatus('A frame response was received. Use Open externally if the page is blank or blocked.');
+          setStatus('A page response was received in this tab.');
         } else {
-          setStatus('Loading directly. If the page refuses framing, open it externally.');
+          setStatus('Loading in the active tab.');
         }
       }
 
@@ -2545,7 +2335,7 @@ function exportHtml() {
           if (tab.id === activeTabId) {
             setStatus(tab.proxyAttempt
               ? 'A response was received through the proxy.'
-              : 'A frame response was received. Open externally if the page is blank or blocked.');
+              : 'A page response was received in this tab.');
           }
         });
         frame.addEventListener('error', () => {
@@ -2553,7 +2343,7 @@ function exportHtml() {
           tab.loadTimer = null;
           tab.loaded = false;
           if (tab.id === activeTabId) {
-            setStatus('The browser reported a frame error. Open externally to continue.');
+            setStatus('The browser reported a frame error.');
           }
         });
         viewport.appendChild(frame);
@@ -2613,8 +2403,8 @@ function exportHtml() {
         tab.url = url;
         tab.loaded = false;
         tab.proxyAttempt = false;
-        tab.title = url === 'about:blank' ? 'New tab' : new URL(url).hostname.replace(/^www\\./, '');
-        tab.frame.title = url === 'about:blank' ? 'New tab' : 'Page in tab: ' + tab.title;
+        tab.title = 'New tab';
+        tab.frame.title = 'Page in tab: New tab';
         clearTimeout(tab.loadTimer);
         tab.frame.src = url;
         showTab(tab);
@@ -2623,7 +2413,7 @@ function exportHtml() {
           tab.loadTimer = setTimeout(() => {
             tab.loadTimer = null;
             if (tab.id === activeTabId) {
-              setStatus('No frame response arrived. Check the connection or open externally.');
+              setStatus('No frame response arrived.');
             }
           }, 20000);
         }
@@ -2670,16 +2460,6 @@ function exportHtml() {
         if (tab && tab.url !== 'about:blank') navigate(tab.url, false);
       });
       cards.forEach((card) => card.addEventListener('click', () => navigate(card.dataset.url)));
-      fallbackSearchButton.addEventListener('click', () => {
-        const tab = tabs.get(activeTabId);
-        const query = tab && getDuckDuckGoSearchQuery(tab.url);
-        if (query) navigate(fallbackSearchUrl(query));
-      });
-      externalLink.addEventListener('click', () => {
-        setStatus(navigator.onLine
-          ? 'Opening this address in a separate browser tab.'
-          : 'You appear to be offline. Reconnect before opening this address externally.');
-      });
       copyAddressButton.addEventListener('click', async () => {
         const tab = tabs.get(activeTabId);
         if (!tab || tab.url === 'about:blank') return;
@@ -3226,23 +3006,6 @@ document.addEventListener('pointerdown', (event) => {
 });
 
 document.getElementById('add-tab').addEventListener('click', createNewTab);
-function openActiveTabExternally() {
-  const tab = tabs.get(activeTabId);
-  if (tab && tab.url !== 'about:blank') window.open(tab.url, '_blank', 'noopener,noreferrer');
-}
-function openStaticSearch(provider) {
-  const tab = tabs.get(activeTabId);
-  const query = tab && (getDuckDuckGoSearchQuery(tab.url) || getGoogleSearchQuery(tab.url));
-  if (!query) return;
-  const destination = provider === 'bing'
-    ? `https://www.bing.com/search?q=${encodeURIComponent(query)}`
-    : `https://duckduckgo.com/?q=${encodeURIComponent(query)}`;
-  window.open(destination, '_blank', 'noopener,noreferrer');
-}
-openExternalTabButton.addEventListener('click', openActiveTabExternally);
-staticNavigationOpenButton.addEventListener('click', openActiveTabExternally);
-staticDuckDuckGoButton.addEventListener('click', () => openStaticSearch('duckduckgo'));
-staticBingButton.addEventListener('click', () => openStaticSearch('bing'));
 document.getElementById('brand-home').addEventListener('click', () => showView('home'));
 document.getElementById('home-button').addEventListener('click', () => showView('home'));
 document.getElementById('command-palette-button').addEventListener('click', openCommandPalette);
