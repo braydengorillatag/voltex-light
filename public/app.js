@@ -61,6 +61,8 @@ const glitchDialog = document.getElementById('glitch-dialog');
 const storageKeys = {
   bookmarks: 'voltex-bookmarks',
   history: 'voltex-history',
+  homework: 'voltex-homework-assignments',
+  studyNotes: 'voltex-study-notes',
 };
 const uiSettingsKey = 'voltex-ui-settings';
 const defaultUiSettings = {
@@ -91,7 +93,6 @@ let studyWorkspaceReturnsToLauncher = false;
 let autoLockTimer = null;
 let lastActivityAt = 0;
 const originalDocumentTitle = document.title;
-let adObserver = null;
 const adSlotConfigurations = {
   small: {
     key: '943154915fcd4b9670631d750dc3d8ce',
@@ -108,6 +109,11 @@ const adSlotConfigurations = {
     script: 'https://bauval.org/22/a9cbc3a3ab1f1b1a4611d234639200e6',
   },
 };
+let homeworkAssignments = normalizeHomeworkAssignments(loadStoredArray(storageKeys.homework));
+let studyNotes = loadStudyNotes();
+let focusRemainingSeconds = 25 * 60;
+let focusTimerInterval = null;
+let notesSaveTimer = null;
 
 const shortcuts = [
   { name: 'Google', url: 'https://www.google.com', category: 'Search', icon: 'G', color: '#b7a2ff' },
@@ -154,6 +160,46 @@ function loadStoredArray(key) {
   }
 }
 
+function normalizeHomeworkAssignments(entries) {
+  return entries
+    .filter((entry) => entry && typeof entry === 'object' && typeof entry.title === 'string')
+    .map((entry) => ({
+      id: typeof entry.id === 'string' ? entry.id : createHomeworkId(),
+      title: entry.title.trim().slice(0, 120),
+      subject: typeof entry.subject === 'string' ? entry.subject.trim().slice(0, 60) : '',
+      dueDate: typeof entry.dueDate === 'string'
+        && /^\d{4}-\d{2}-\d{2}$/.test(entry.dueDate)
+        && !Number.isNaN(Date.parse(`${entry.dueDate}T00:00:00`))
+        ? entry.dueDate
+        : '',
+      priority: ['low', 'normal', 'high'].includes(entry.priority) ? entry.priority : 'normal',
+      estimatedMinutes: Number.isInteger(Number(entry.estimatedMinutes))
+        ? Math.min(1440, Math.max(5, Number(entry.estimatedMinutes)))
+        : 30,
+      completedAt: typeof entry.completedAt === 'string' && !Number.isNaN(Date.parse(entry.completedAt))
+        ? entry.completedAt
+        : '',
+      createdAt: typeof entry.createdAt === 'string' && !Number.isNaN(Date.parse(entry.createdAt))
+        ? entry.createdAt
+        : new Date().toISOString(),
+    }))
+    .filter((entry) => entry.title);
+}
+
+function createHomeworkId() {
+  return globalThis.crypto?.randomUUID?.()
+    || `homework-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function loadStudyNotes() {
+  try {
+    return localStorage.getItem(storageKeys.studyNotes) || '';
+  } catch (error) {
+    console.error('Could not read study notes from local storage:', error);
+    return '';
+  }
+}
+
 function setDataStatus(message, state = 'success') {
   dataStatus.textContent = message;
   dataStatus.dataset.state = message ? state : '';
@@ -161,7 +207,7 @@ function setDataStatus(message, state = 'success') {
 
 function loadAdSlot(slot) {
   const config = adSlotConfigurations[slot.dataset.adSlot];
-  if (!config || slot.dataset.loaded === 'true' || studyWorkspaceActive) return;
+  if (!config || slot.dataset.loaded === 'true' || studyWorkspaceActive || appLocked) return;
 
   const options = JSON.stringify({
     key: config.key,
@@ -176,32 +222,34 @@ function loadAdSlot(slot) {
   frame.loading = 'lazy';
   frame.referrerPolicy = 'no-referrer';
   frame.setAttribute('sandbox', 'allow-scripts');
-  frame.srcdoc = `<!doctype html><html><head><meta name="referrer" content="no-referrer"></head><body style="margin:0"><script>window.atOptions=${options};</script><script async src="${config.script}"></script></body></html>`;
-  slot.replaceChildren(frame);
+  frame.srcdoc = `<!doctype html><html><head><meta name="referrer" content="no-referrer"></head><body style="margin:0"><script>window.atOptions=${options};</script><script src="${config.script}" onerror="parent.postMessage({type:'voltex-ad-load-error',key:'${config.key}'},'*')"></script></body></html>`;
+  slot.appendChild(frame);
   slot.dataset.loaded = 'true';
+  slot.dataset.loadState = 'loading';
 }
 
 function enableAdSlots() {
-  if (adObserver || studyWorkspaceActive) return;
+  if (studyWorkspaceActive || appLocked) return;
   const slots = [...document.querySelectorAll('[data-ad-slot]')];
   if (!slots.length) return;
 
-  if (!('IntersectionObserver' in window)) {
-    window.setTimeout(() => {
-      if (!studyWorkspaceActive) slots.forEach(loadAdSlot);
-    }, 350);
+  window.setTimeout(() => {
+    if (!appLocked && !studyWorkspaceActive) slots.forEach(loadAdSlot);
+  }, 300);
+}
+
+window.addEventListener('message', (event) => {
+  if (event.data?.type !== 'voltex-ad-load-error' || typeof event.data.key !== 'string') return;
+  for (const [slotName, config] of Object.entries(adSlotConfigurations)) {
+    if (config.key !== event.data.key) continue;
+    const slot = document.querySelector(`[data-ad-slot="${slotName}"]`);
+    if (slot?.querySelector('iframe')?.contentWindow !== event.source) return;
+    slot.dataset.loadState = 'error';
+    const label = slot.querySelector('.ad-slot-label');
+    if (label) label.textContent = 'Sponsored content unavailable';
     return;
   }
-
-  adObserver = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting || studyWorkspaceActive) continue;
-      adObserver.unobserve(entry.target);
-      loadAdSlot(entry.target);
-    }
-  }, { rootMargin: '160px' });
-  slots.forEach((slot) => adObserver.observe(slot));
-}
+});
 
 function loadUiSettings() {
   try {
@@ -2702,6 +2750,274 @@ function openPendingStartupDestination() {
   navigate(destination);
 }
 
+function saveHomeworkAssignments() {
+  if (!saveStoredArray(storageKeys.homework, homeworkAssignments)) {
+    setStudyStatus('homework-status', 'Could not save assignments. Check browser storage availability.', 'error');
+    return false;
+  }
+  return true;
+}
+
+function setStudyStatus(id, message, state = 'success') {
+  const status = document.getElementById(id);
+  status.textContent = message;
+  status.dataset.state = message ? state : '';
+}
+
+function localDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function getCompletionStreak() {
+  const completedDays = new Set(homeworkAssignments
+    .filter((assignment) => assignment.completedAt)
+    .map((assignment) => localDateKey(new Date(assignment.completedAt))));
+  let cursor = new Date();
+  if (!completedDays.has(localDateKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  while (completedDays.has(localDateKey(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+function renderHomeworkAssignments() {
+  const list = document.getElementById('homework-list');
+  const empty = document.getElementById('homework-empty');
+  list.replaceChildren();
+  const assignments = [...homeworkAssignments].sort((a, b) => {
+    if (Boolean(a.completedAt) !== Boolean(b.completedAt)) return Number(Boolean(a.completedAt)) - Number(Boolean(b.completedAt));
+    const dueOrder = (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31');
+    if (dueOrder) return dueOrder;
+    return ['high', 'normal', 'low'].indexOf(a.priority) - ['high', 'normal', 'low'].indexOf(b.priority);
+  });
+
+  for (const assignment of assignments) {
+    const item = document.createElement('li');
+    item.className = 'homework-item';
+    item.classList.toggle('is-complete', Boolean(assignment.completedAt));
+    item.dataset.assignmentId = assignment.id;
+
+    const complete = document.createElement('input');
+    complete.type = 'checkbox';
+    complete.className = 'homework-complete';
+    complete.checked = Boolean(assignment.completedAt);
+    complete.setAttribute('aria-label', `Mark ${assignment.title} ${assignment.completedAt ? 'incomplete' : 'complete'}`);
+
+    const details = document.createElement('div');
+    details.className = 'homework-details';
+    const title = document.createElement('strong');
+    title.textContent = assignment.title;
+    const meta = document.createElement('span');
+    const metadata = [];
+    if (assignment.subject) metadata.push(assignment.subject);
+    if (assignment.dueDate) metadata.push(`Due ${assignment.dueDate}`);
+    metadata.push(`${assignment.estimatedMinutes} min`);
+    meta.textContent = metadata.join(' · ');
+    details.append(title, meta);
+
+    const priority = document.createElement('span');
+    priority.className = `homework-priority priority-${assignment.priority}`;
+    priority.textContent = assignment.priority;
+
+    const actions = document.createElement('div');
+    actions.className = 'homework-item-actions';
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.dataset.homeworkAction = 'edit';
+    edit.textContent = 'Edit';
+    edit.setAttribute('aria-label', `Edit ${assignment.title}`);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.dataset.homeworkAction = 'delete';
+    remove.textContent = 'Delete';
+    remove.setAttribute('aria-label', `Delete ${assignment.title}`);
+    actions.append(edit, remove);
+    item.append(complete, details, priority, actions);
+    list.appendChild(item);
+  }
+
+  empty.hidden = assignments.length > 0;
+  document.getElementById('study-summary-todo').textContent = String(
+    homeworkAssignments.filter((assignment) => !assignment.completedAt).length,
+  );
+  document.getElementById('study-summary-completed').textContent = String(
+    homeworkAssignments.filter((assignment) => assignment.completedAt).length,
+  );
+  document.getElementById('study-summary-streak').textContent = String(getCompletionStreak());
+}
+
+function resetHomeworkForm() {
+  document.getElementById('homework-form').reset();
+  document.getElementById('homework-id').value = '';
+  document.getElementById('homework-minutes').value = '30';
+  document.getElementById('homework-save').textContent = 'Add assignment';
+  document.getElementById('homework-cancel-edit').hidden = true;
+}
+
+function handleHomeworkSubmit(event) {
+  event.preventDefault();
+  const id = document.getElementById('homework-id').value;
+  const title = document.getElementById('homework-title').value.trim();
+  const estimatedMinutes = Number(document.getElementById('homework-minutes').value);
+  if (!title || !Number.isInteger(estimatedMinutes) || estimatedMinutes < 5 || estimatedMinutes > 1440) {
+    setStudyStatus('homework-status', 'Enter a title and an estimate between 5 and 1,440 minutes.', 'error');
+    return;
+  }
+
+  const existing = homeworkAssignments.find((assignment) => assignment.id === id);
+  const previousAssignments = homeworkAssignments;
+  const next = {
+    id: existing?.id || createHomeworkId(),
+    title: title.slice(0, 120),
+    subject: document.getElementById('homework-subject').value.trim().slice(0, 60),
+    dueDate: document.getElementById('homework-due').value,
+    priority: document.getElementById('homework-priority').value,
+    estimatedMinutes,
+    completedAt: existing?.completedAt || '',
+    createdAt: existing?.createdAt || new Date().toISOString(),
+  };
+  if (existing) {
+    homeworkAssignments = homeworkAssignments.map((assignment) => assignment.id === id ? next : assignment);
+  } else {
+    homeworkAssignments = [...homeworkAssignments, next];
+  }
+
+  if (!saveHomeworkAssignments()) {
+    homeworkAssignments = previousAssignments;
+    renderHomeworkAssignments();
+    return;
+  }
+  renderHomeworkAssignments();
+  resetHomeworkForm();
+  setStudyStatus('homework-status', existing ? 'Assignment updated.' : 'Assignment added.');
+}
+
+function handleHomeworkListChange(event) {
+  const checkbox = event.target.closest('.homework-complete');
+  if (!checkbox) return;
+  const id = checkbox.closest('[data-assignment-id]')?.dataset.assignmentId;
+  const assignment = homeworkAssignments.find((entry) => entry.id === id);
+  if (!assignment) return;
+  const previousCompletedAt = assignment.completedAt;
+  assignment.completedAt = checkbox.checked ? new Date().toISOString() : '';
+  if (!saveHomeworkAssignments()) {
+    assignment.completedAt = previousCompletedAt;
+    checkbox.checked = !checkbox.checked;
+    return;
+  }
+  renderHomeworkAssignments();
+}
+
+function handleHomeworkListClick(event) {
+  const button = event.target.closest('button[data-homework-action]');
+  if (!button) return;
+  const id = button.closest('[data-assignment-id]')?.dataset.assignmentId;
+  const assignment = homeworkAssignments.find((entry) => entry.id === id);
+  if (!assignment) return;
+
+  if (button.dataset.homeworkAction === 'edit') {
+    document.getElementById('homework-id').value = assignment.id;
+    document.getElementById('homework-title').value = assignment.title;
+    document.getElementById('homework-subject').value = assignment.subject;
+    document.getElementById('homework-due').value = assignment.dueDate;
+    document.getElementById('homework-priority').value = assignment.priority;
+    document.getElementById('homework-minutes').value = String(assignment.estimatedMinutes);
+    document.getElementById('homework-save').textContent = 'Save changes';
+    document.getElementById('homework-cancel-edit').hidden = false;
+    document.getElementById('homework-title').focus();
+    return;
+  }
+  if (button.dataset.homeworkAction === 'delete') {
+    const previousAssignments = homeworkAssignments;
+    homeworkAssignments = homeworkAssignments.filter((entry) => entry.id !== assignment.id);
+    if (!saveHomeworkAssignments()) {
+      homeworkAssignments = previousAssignments;
+      renderHomeworkAssignments();
+      return;
+    }
+    if (document.getElementById('homework-id').value === assignment.id) resetHomeworkForm();
+    renderHomeworkAssignments();
+    setStudyStatus('homework-status', 'Assignment deleted.');
+  }
+}
+
+function renderFocusTimer() {
+  const minutes = Math.floor(focusRemainingSeconds / 60).toString().padStart(2, '0');
+  const seconds = (focusRemainingSeconds % 60).toString().padStart(2, '0');
+  document.getElementById('focus-timer-display').textContent = `${minutes}:${seconds}`;
+}
+
+function toggleFocusTimer() {
+  const button = document.getElementById('focus-timer-start');
+  if (focusTimerInterval !== null) {
+    window.clearInterval(focusTimerInterval);
+    focusTimerInterval = null;
+    button.textContent = 'Resume';
+    return;
+  }
+  if (focusRemainingSeconds <= 0) focusRemainingSeconds = 25 * 60;
+  button.textContent = 'Pause';
+  focusTimerInterval = window.setInterval(() => {
+    focusRemainingSeconds = Math.max(0, focusRemainingSeconds - 1);
+    renderFocusTimer();
+    if (focusRemainingSeconds === 0) {
+      window.clearInterval(focusTimerInterval);
+      focusTimerInterval = null;
+      button.textContent = 'Start again';
+    }
+  }, 1000);
+}
+
+function resetFocusTimer() {
+  if (focusTimerInterval !== null) window.clearInterval(focusTimerInterval);
+  focusTimerInterval = null;
+  focusRemainingSeconds = 25 * 60;
+  document.getElementById('focus-timer-start').textContent = 'Start';
+  renderFocusTimer();
+}
+
+function saveStudyNotes() {
+  try {
+    localStorage.setItem(storageKeys.studyNotes, studyNotes);
+    setStudyStatus('study-notes-status', 'Saved on this device.');
+  } catch (error) {
+    console.error('Could not save study notes:', error);
+    setStudyStatus('study-notes-status', 'Could not save notes. Check browser storage availability.', 'error');
+  }
+}
+
+function initializeStudyWorkspace() {
+  document.getElementById('homework-form').addEventListener('submit', handleHomeworkSubmit);
+  document.getElementById('homework-cancel-edit').addEventListener('click', () => {
+    resetHomeworkForm();
+    setStudyStatus('homework-status', '');
+  });
+  document.getElementById('homework-list').addEventListener('change', handleHomeworkListChange);
+  document.getElementById('homework-list').addEventListener('click', handleHomeworkListClick);
+  document.getElementById('focus-timer-start').addEventListener('click', toggleFocusTimer);
+  document.getElementById('focus-timer-reset').addEventListener('click', resetFocusTimer);
+  const notes = document.getElementById('study-quick-notes');
+  notes.value = studyNotes;
+  notes.addEventListener('input', () => {
+    studyNotes = notes.value;
+    if (notesSaveTimer !== null) window.clearTimeout(notesSaveTimer);
+    notesSaveTimer = window.setTimeout(saveStudyNotes, 300);
+  });
+  window.addEventListener('pagehide', () => {
+    if (notesSaveTimer === null) return;
+    window.clearTimeout(notesSaveTimer);
+    notesSaveTimer = null;
+    saveStudyNotes();
+  });
+  renderHomeworkAssignments();
+  renderFocusTimer();
+}
+
 function showStudyWorkspace(fromLauncher = false) {
   if (commandPaletteDialog.open) commandPaletteDialog.close();
   if (entryGateDialog.open) entryGateDialog.close();
@@ -2718,6 +3034,7 @@ function showStudyWorkspace(fromLauncher = false) {
   document.getElementById('return-from-study').textContent = fromLauncher
     ? 'Return to launcher'
     : 'Return to workspace';
+  renderHomeworkAssignments();
   suspendTabsForPrivacy();
 }
 
@@ -2725,6 +3042,11 @@ function leaveStudyWorkspace() {
   studyWorkspaceActive = false;
   studyWorkspace.hidden = true;
   document.body.classList.remove('study-workspace-active');
+  if (focusTimerInterval !== null) {
+    window.clearInterval(focusTimerInterval);
+    focusTimerInterval = null;
+    document.getElementById('focus-timer-start').textContent = 'Resume';
+  }
   if (studyWorkspaceReturnsToLauncher) {
     studyWorkspaceReturnsToLauncher = false;
     showEntryGate();
@@ -3147,6 +3469,7 @@ document.addEventListener('keydown', handleAppKeydown);
 
 renderShortcuts();
 applyUiSettings();
+initializeStudyWorkspace();
 showShortcutHome();
 createNewTab();
 let pendingStartupUrl = '';

@@ -103,6 +103,14 @@
             <h1>Go somewhere<br /><span>good.</span></h1>
             <p>Your favorite sites, games, and places to explore — all in one space.</p>
           </div>
+          <section id="home-ad-slots" class="home-ad-slots" aria-label="Sponsored content">
+            <div class="ad-slot ad-slot-small" data-ad-slot="small" aria-label="Sponsored banner, 320 by 50">
+              <span class="ad-slot-label">Sponsored</span>
+            </div>
+            <div class="ad-slot ad-slot-large" data-ad-slot="large" aria-label="Sponsored banner, 728 by 90">
+              <span class="ad-slot-label">Sponsored</span>
+            </div>
+          </section>
           <section id="shortcuts-section" class="shortcuts-section" aria-labelledby="shortcuts-heading">
             <div class="section-heading">
               <div>
@@ -114,14 +122,6 @@
             <div id="shortcuts-grid" class="shortcuts-grid"></div>
           </section>
           <section id="feature-panel" class="feature-panel" aria-live="polite" hidden></section>
-          <section id="home-ad-slots" class="home-ad-slots" aria-label="Sponsored content">
-            <div class="ad-slot ad-slot-small" data-ad-slot="small" aria-label="Sponsored banner, 320 by 50">
-              <span class="ad-slot-label">Sponsored</span>
-            </div>
-            <div class="ad-slot ad-slot-large" data-ad-slot="large" aria-label="Sponsored banner, 728 by 90">
-              <span class="ad-slot-label">Sponsored</span>
-            </div>
-          </section>
           <p class="home-footnote"><span class="footnote-dot"></span><span id="proxy-mode-note">Your shortcuts and local tools are ready.</span></p>
         </div>
       </section>
@@ -227,29 +227,58 @@
       <div><strong>Homework / Study</strong><span>Voltex Light section · Biology, Unit 4</span></div>
       <button id="return-from-study" type="button">Return to launcher</button>
     </header>
-    <main class="study-document">
-      <p class="study-eyebrow">CLASS NOTES · NOVEMBER 21</p>
-      <h1>Cell structure and energy</h1>
-      <p class="study-lead">A quick review of how cells organize, store, and transfer energy.</p>
-      <section class="study-note-card">
-        <h2>Key concepts</h2>
-        <ul>
-          <li>The cell membrane regulates what enters and leaves the cell.</li>
-          <li>Mitochondria convert stored energy into a usable form.</li>
-          <li>Chloroplasts capture light energy during photosynthesis.</li>
-        </ul>
+    <main class="study-document" aria-label="Homework and study tools">
+      <div class="study-page-heading">
+        <div>
+          <p class="study-eyebrow">YOUR STUDY SPACE</p>
+          <h1>Homework &amp; study</h1>
+          <p class="study-lead">Track assignments, save notes, and make time to focus. Your changes save in this browser.</p>
+        </div>
+      </div>
+      <section class="study-summary" aria-label="Progress summary">
+        <article class="study-summary-card"><span>To do</span><strong id="study-summary-todo">0</strong></article>
+        <article class="study-summary-card"><span>Completed</span><strong id="study-summary-completed">0</strong></article>
+        <article class="study-summary-card"><span>Current streak</span><strong><span id="study-summary-streak">0</span> days</strong></article>
       </section>
-      <section class="study-note-card">
-        <h2>Review table</h2>
-        <table>
-          <thead><tr><th>Structure</th><th>Function</th><th>Found in</th></tr></thead>
-          <tbody>
-            <tr><td>Nucleus</td><td>Stores genetic information</td><td>Plant and animal cells</td></tr>
-            <tr><td>Mitochondrion</td><td>Releases usable energy</td><td>Plant and animal cells</td></tr>
-            <tr><td>Chloroplast</td><td>Captures light energy</td><td>Plant cells</td></tr>
-          </tbody>
-        </table>
-      </section>
+      <div class="study-tools-grid">
+        <section class="study-note-card assignment-card" aria-labelledby="assignment-heading">
+          <h2 id="assignment-heading">Assignments</h2>
+          <form id="homework-form" class="homework-form">
+            <input id="homework-id" type="hidden" />
+            <label>Assignment title<input id="homework-title" name="title" type="text" maxlength="120" required placeholder="e.g. Read chapter 4" /></label>
+            <div class="homework-fields">
+              <label>Subject / class<input id="homework-subject" name="subject" type="text" maxlength="60" placeholder="e.g. Biology" /></label>
+              <label>Due date<input id="homework-due" name="dueDate" type="date" /></label>
+              <label>Priority<select id="homework-priority" name="priority"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option></select></label>
+              <label>Estimated minutes<input id="homework-minutes" name="estimatedMinutes" type="number" min="5" max="1440" step="5" value="30" /></label>
+            </div>
+            <div class="homework-form-actions">
+              <button id="homework-save" class="study-action-primary" type="submit">Add assignment</button>
+              <button id="homework-cancel-edit" type="button" hidden>Cancel edit</button>
+            </div>
+          </form>
+          <p id="homework-status" class="study-status" role="status" aria-live="polite"></p>
+          <ul id="homework-list" class="homework-list" aria-label="Homework assignments"></ul>
+          <p id="homework-empty" class="study-empty">No assignments yet. Add one above to get started.</p>
+        </section>
+        <div class="study-side-tools">
+          <section class="study-note-card focus-card" aria-labelledby="focus-heading">
+            <h2 id="focus-heading">Focus timer</h2>
+            <p>Take one task at a time. The timer runs only while this page is open.</p>
+            <output id="focus-timer-display" class="focus-timer-display" aria-live="off">25:00</output>
+            <div class="focus-timer-actions">
+              <button id="focus-timer-start" class="study-action-primary" type="button">Start</button>
+              <button id="focus-timer-reset" type="button">Reset</button>
+            </div>
+          </section>
+          <section class="study-note-card notes-card" aria-labelledby="study-notes-heading">
+            <h2 id="study-notes-heading">Quick notes</h2>
+            <label class="sr-only" for="study-quick-notes">Personal study notes</label>
+            <textarea id="study-quick-notes" rows="7" maxlength="10000" placeholder="Write a reminder or jot down an idea…"></textarea>
+            <p id="study-notes-status" class="study-status" role="status" aria-live="polite">Notes save automatically.</p>
+          </section>
+        </div>
+      </div>
     </main>
   </section>
 
