@@ -1,4 +1,10 @@
 const tabs = new Map();
+const appBaseUrl = new URL('./', window.location.href);
+const appBasePath = appBaseUrl.pathname;
+function appAssetUrl(path) {
+  return new URL(path.replace(/^\/+/, ''), appBaseUrl);
+}
+
 let tabCounter = 0;
 let activeTabId = null;
 let proxyReady = false;
@@ -435,7 +441,7 @@ function isVoltexHomeUrl(value) {
   try {
     const url = new URL(value, window.location.href);
     return url.origin === window.location.origin
-      && (url.pathname === '/' || url.pathname === '/index.html');
+      && (url.pathname === appBasePath || url.pathname === appAssetUrl('index.html').pathname);
   } catch {
     return false;
   }
@@ -453,14 +459,14 @@ function isLocalAppUrl(value) {
 function isLocalEaglercraftUrl(value) {
   try {
     const url = new URL(value, window.location.href);
-    return url.origin === window.location.origin && url.pathname === '/eaglercraft.html';
+    return url.origin === window.location.origin && url.pathname === appAssetUrl('eaglercraft.html').pathname;
   } catch {
     return false;
   }
 }
 
 function openLocalEaglercraft() {
-  addTab(new URL('/eaglercraft.html', window.location.href).href);
+  addTab(appAssetUrl('eaglercraft.html').href);
 }
 
 function clearTabLoadTimer(tab) {
@@ -814,7 +820,7 @@ function navigate(input) {
   if (staticProxyMode && !isLocalAppUrl(url) && !isVoltexHomeUrl(url)
     && configuredBackendOrigin
     && configuredBackendOrigin !== window.location.origin) {
-    const backendEntry = new URL('/', configuredBackendOrigin);
+    const backendEntry = new URL('./', configuredBackendOrigin);
     backendEntry.searchParams.set('goto', url);
     window.location.assign(backendEntry.href);
     return true;
@@ -1899,7 +1905,7 @@ function checkWispConnection(url) {
 }
 
 function getWispUrl() {
-  const endpoint = new URL('/wisp/', window.location.href);
+  const endpoint = appAssetUrl('wisp/');
   endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
   return endpoint.href;
 }
@@ -1918,7 +1924,7 @@ function activateStaticProxyMode(error) {
 async function verifyLocalProxyServer() {
   let response;
   try {
-    response = await fetch('/health', { cache: 'no-store' });
+    response = await fetch(appAssetUrl('health'), { cache: 'no-store' });
   } catch (error) {
     throw new Error(`Local proxy server is unreachable (${error.message}).`);
   }
@@ -1952,7 +1958,7 @@ async function setupProxy() {
   }
 
   if (!window.$scramjet || typeof window.$scramjetController?.Controller !== 'function') {
-    throw new Error('Scramjet failed to load. Check that /scramjet/ and /controller/ assets are available.');
+    throw new Error('Scramjet failed to load. Check that the scramjet/ and controller/ assets are available beside the app.');
   }
   if (!('serviceWorker' in navigator)) {
     throw new Error('Service worker unavailable. Use a secure browser context to enable the proxy.');
@@ -1964,11 +1970,11 @@ async function setupProxy() {
     const existingRegistrations = await navigator.serviceWorker.getRegistrations();
     for (const existing of existingRegistrations) {
       const scope = new URL(existing.scope);
-      if (scope.origin === window.location.origin && scope.pathname === '/service/') {
+      if (scope.origin === window.location.origin && scope.pathname === `${appBasePath}service/`) {
         await existing.unregister();
       }
     }
-    registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    registration = await navigator.serviceWorker.register(appAssetUrl('sw.js'), { scope: appBasePath });
     await waitForActiveWorker(registration);
   } catch (error) {
     throw new Error(`Service worker setup failed: ${error.message}`);
@@ -1984,9 +1990,9 @@ async function setupProxy() {
       }
       sessionStorage.removeItem(reloadKey);
     } catch (error) {
-      throw new Error(`The root service worker is active but this page is not controlled: ${error.message}`);
+      throw new Error(`The app service worker is active but this page is not controlled: ${error.message}`);
     }
-    throw new Error('The root service worker is active but this page is still uncontrolled. Reload Voltex and retry.');
+    throw new Error('The app service worker is active but this page is still uncontrolled. Reload Voltex and retry.');
   }
   try {
     sessionStorage.removeItem('voltex-scramjet-control-reloaded');
@@ -1996,9 +2002,9 @@ async function setupProxy() {
 
   const wispUrl = getWispUrl();
   setProxyStatus('connecting');
-  const epoxyModule = await import('/epoxy/index.mjs');
+  const epoxyModule = await import(appAssetUrl('epoxy/index.mjs'));
   if (typeof epoxyModule.default !== 'function') {
-    throw new Error('Scramjet Epoxy transport failed to load from /epoxy/index.mjs.');
+    throw new Error('Scramjet Epoxy transport failed to load from the epoxy/ directory.');
   }
   const transport = new epoxyModule.default({ wisp: wispUrl });
 
@@ -2013,7 +2019,7 @@ async function setupProxy() {
   setProxyStatus('connecting');
   const serviceworker = registration.active || navigator.serviceWorker.controller;
   if (!serviceworker) throw new Error('Scramjet service worker activated without an active worker handle.');
-  window.$scramjetController.config.prefix = '/-/sj/';
+  window.$scramjetController.config.prefix = `${appBasePath}-/sj/`;
   const controller = new window.$scramjetController.Controller({ serviceworker, transport });
   await waitForScramjetController(controller);
 

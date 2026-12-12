@@ -18,15 +18,20 @@
   <main>
     <h1>Voltex route unavailable</h1>
     <p id="route-message">This static host cannot serve that route. Return to Voltex Light to continue.</p>
-    <a href="/">Return to Voltex Light</a>
+    <a id="return-link" href="./">Return to Voltex Light</a>
   </main>
   <script>
-    const match = window.location.pathname.match(/^\/(?:-|~)\/sj\/(.+)$/);
+    const match = window.location.pathname.match(/^(.*?)(?:\/(?:-|~)\/sj\/)(.+)$/);
+    const returnUrl = match
+      ? new URL(`${match[1] || ''}/`, window.location.origin)
+      : new URL('./', window.location.href);
+    document.getElementById('return-link').href = returnUrl.href;
     if (match) {
       try {
-        const destination = new URL(decodeURIComponent(match[1]));
+        const destination = new URL(decodeURIComponent(match[2]));
         if (['http:', 'https:'].includes(destination.protocol)) {
-          window.location.replace(`/?goto=${encodeURIComponent(destination.href)}`);
+          returnUrl.searchParams.set('goto', destination.href);
+          window.location.replace(returnUrl.href);
         }
       } catch {
         document.getElementById('route-message').textContent =
