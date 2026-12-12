@@ -948,6 +948,12 @@ input:focus-visible {
   border-color: #54363b;
 }
 
+.ad-slot[data-load-state="empty"],
+.ad-slot[data-load-state="error"],
+body.study-workspace-active #home-ad-slots {
+  display: none !important;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

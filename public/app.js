@@ -120,6 +120,7 @@ let focusRemainingSeconds = 25 * 60;
 let focusTimerInterval = null;
 let notesSaveTimer = null;
 let adSlotObserver = null;
+const adSlotLoadTimeouts = new WeakMap();
 
 const shortcuts = [
   { name: 'Google', url: 'https://www.google.com', category: 'Search', icon: 'G', color: '#b7a2ff' },
@@ -230,6 +231,32 @@ function isAdSlotVisible(slot) {
     && bounds.right > 0;
 }
 
+function updateAdSlotState(slot, state) {
+  const timeout = adSlotLoadTimeouts.get(slot);
+  if (timeout !== undefined) {
+    window.clearTimeout(timeout);
+    adSlotLoadTimeouts.delete(slot);
+  }
+  slot.dataset.loadState = state;
+  if (state === 'error') {
+    const label = slot.querySelector('.ad-slot-label');
+    if (label) label.textContent = 'Sponsored content unavailable';
+  }
+  const container = document.getElementById('home-ad-slots');
+  const slots = [...container.querySelectorAll('[data-ad-slot]')];
+  if (slots.length && slots.every((entry) => ['empty', 'error'].includes(entry.dataset.loadState))) {
+    container.hidden = true;
+  }
+}
+
+function hideAdSlots() {
+  const container = document.getElementById('home-ad-slots');
+  container.hidden = true;
+  for (const slot of container.querySelectorAll('[data-ad-slot]')) {
+    adSlotObserver?.unobserve(slot);
+  }
+}
+
 function loadAdSlot(slot) {
   const config = adSlotConfigurations[slot.dataset.adSlot];
   if (!config || slot.dataset.loaded === 'true' || !isAdSlotVisible(slot)) return;
@@ -239,25 +266,41 @@ function loadAdSlot(slot) {
     format: config.format,
     height: config.height,
     width: config.width,
+    params: {},
   });
+  const minimumWidth = Math.floor(config.width * 0.75);
+  const minimumHeight = Math.floor(config.height * 0.75);
+  const creativeCheck = `window.setTimeout(function(){var nodes=document.querySelectorAll('iframe,img,video,object,embed,canvas');var filled=Array.from(nodes).some(function(node){var box=node.getBoundingClientRect();return box.width>=${minimumWidth}&&box.height>=${minimumHeight}});parent.postMessage({type:'voltex-ad-script',key:'${config.key}',state:filled?'filled':'empty'},'*')},5000)`;
   const frame = document.createElement('iframe');
   frame.title = `Sponsored banner ${config.width} by ${config.height}`;
   frame.width = String(config.width);
   frame.height = String(config.height);
   frame.loading = 'eager';
   frame.referrerPolicy = 'strict-origin-when-cross-origin';
-  frame.setAttribute('sandbox', 'allow-scripts');
+  frame.setAttribute('sandbox', 'allow-scripts allow-popups');
   frame.style.width = '100%';
   frame.style.height = '100%';
-  frame.srcdoc = `<!doctype html><html><head><meta name="referrer" content="strict-origin-when-cross-origin"><script>window.atOptions=${options};</script><script src="${config.script}" onload="parent.postMessage({type:'voltex-ad-script',key:'${config.key}',state:'loaded'},'*')" onerror="parent.postMessage({type:'voltex-ad-script',key:'${config.key}',state:'error'},'*')"></script></head><body style="margin:0"></body></html>`;
-  slot.appendChild(frame);
+  frame.srcdoc = `<!doctype html><html><head><meta name="referrer" content="strict-origin-when-cross-origin"></head><body style="width:${config.width}px;height:${config.height}px;margin:0;overflow:hidden"><script>window.atOptions=${options};</script><script data-cfasync="false" src="${config.script}" onerror="parent.postMessage({type:'voltex-ad-script',key:'${config.key}',state:'error'},'*')"></script><script>${creativeCheck}</script></body></html>`;
   slot.dataset.loaded = 'true';
   slot.dataset.loadState = 'loading';
+  slot.appendChild(frame);
+  adSlotLoadTimeouts.set(slot, window.setTimeout(() => {
+    if (slot.dataset.loadState === 'loading') updateAdSlotState(slot, 'empty');
+  }, 10000));
 }
 
 function enableAdSlots() {
-  if (!isAdWorkspaceVisible()) return;
-  const slots = [...document.querySelectorAll('[data-ad-slot]')];
+  const container = document.getElementById('home-ad-slots');
+  const slots = [...container.querySelectorAll('[data-ad-slot]')];
+  if (!isAdWorkspaceVisible()) {
+    hideAdSlots();
+    return;
+  }
+  if (slots.length && slots.every((slot) => ['empty', 'error'].includes(slot.dataset.loadState))) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
   if (!slots.length) return;
 
   if ('IntersectionObserver' in window) {
@@ -284,16 +327,12 @@ function enableAdSlots() {
 window.addEventListener('message', (event) => {
   if (event.data?.type !== 'voltex-ad-script'
     || typeof event.data.key !== 'string'
-    || !['loaded', 'error'].includes(event.data.state)) return;
+    || !['filled', 'empty', 'error'].includes(event.data.state)) return;
   for (const [slotName, config] of Object.entries(adSlotConfigurations)) {
     if (config.key !== event.data.key) continue;
     const slot = document.querySelector(`[data-ad-slot="${slotName}"]`);
     if (slot?.querySelector('iframe')?.contentWindow !== event.source) return;
-    slot.dataset.loadState = event.data.state;
-    if (event.data.state === 'error') {
-      const label = slot.querySelector('.ad-slot-label');
-      if (label) label.textContent = 'Sponsored content unavailable';
-    }
+    updateAdSlotState(slot, event.data.state);
     return;
   }
 });
@@ -447,6 +486,7 @@ function showView(view) {
   browsingView.hidden = isHome;
   browsePanes.hidden = false;
   if (isHome) enableAdSlots();
+  else hideAdSlots();
 }
 
 function isVoltexHomeUrl(value) {
@@ -2720,6 +2760,7 @@ function lockApp() {
   studyWorkspaceReturnsToLauncher = false;
   studyWorkspace.hidden = true;
   document.body.classList.remove('study-workspace-active');
+  hideAdSlots();
   browserShell.hidden = true;
   suspendTabsForPrivacy();
   showEntryGate();
@@ -3021,6 +3062,7 @@ function showStudyWorkspace(fromLauncher = false) {
   if (!fromLauncher) appLocked = false;
   studyWorkspaceActive = true;
   document.body.classList.add('study-workspace-active');
+  hideAdSlots();
   document.title = 'Homework / Study · Voltex Light';
   browserShell.hidden = true;
   studyWorkspace.hidden = false;

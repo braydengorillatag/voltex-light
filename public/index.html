@@ -31,6 +31,12 @@
       display: none !important;
     }
 
+    #home-ad-slots[hidden],
+    .ad-slot[data-load-state="empty"],
+    .ad-slot[data-load-state="error"] {
+      display: none !important;
+    }
+
     .entry-gate-dialog[open] {
       position: fixed;
       inset: 0;
@@ -264,11 +270,11 @@
             <h1>Go somewhere<br /><span>good.</span></h1>
             <p>Your favorite sites, games, and places to explore — all in one space.</p>
           </div>
-          <section id="home-ad-slots" class="home-ad-slots" aria-label="Sponsored content">
-            <div class="ad-slot ad-slot-small" data-ad-slot="small" aria-label="Sponsored banner, 320 by 50">
+          <section id="home-ad-slots" class="home-ad-slots" aria-label="Sponsored content" hidden>
+            <div class="ad-slot ad-slot-large" data-ad-slot="large" aria-label="Sponsored banner, 728 by 90">
               <span class="ad-slot-label">Sponsored</span>
             </div>
-            <div class="ad-slot ad-slot-large" data-ad-slot="large" aria-label="Sponsored banner, 728 by 90">
+            <div class="ad-slot ad-slot-small" data-ad-slot="small" aria-label="Sponsored banner, 320 by 50">
               <span class="ad-slot-label">Sponsored</span>
             </div>
           </section>
