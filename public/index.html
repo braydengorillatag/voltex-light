@@ -6,10 +6,171 @@
   <meta name="theme-color" content="#101114" />
   <meta name="voltex-backend-origin" content="" />
   <title>New Tab</title>
-  <link rel="stylesheet" href="./style.css" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101114;
+      --text: #f3f3f5;
+      --muted: #92949e;
+      --accent: #c9a7ff;
+    }
+
+    html,
+    body {
+      width: 100%;
+      min-width: 320px;
+      min-height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.5 Inter, ui-sans-serif, system-ui, sans-serif;
+    }
+
+    [hidden],
+    .browser-shell[hidden] {
+      display: none !important;
+    }
+
+    .entry-gate-dialog[open] {
+      position: fixed;
+      inset: 0;
+      z-index: 3000;
+      display: grid;
+      width: min(420px, calc(100vw - 24px));
+      max-width: calc(100vw - 24px);
+      max-height: calc(100vh - 24px);
+      margin: auto;
+      padding: 0;
+      overflow: auto;
+      place-items: center;
+      border: 1px solid #3b3d43;
+      border-radius: 12px;
+      background: #202126;
+      color: var(--text);
+      font-family: inherit;
+    }
+
+    .entry-gate-dialog::backdrop {
+      background: rgb(7 8 11 / 78%);
+      backdrop-filter: blur(8px);
+    }
+
+    .entry-gate-card {
+      width: 100%;
+      padding: 20px;
+    }
+
+    .entry-gate-card h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .launcher-intro,
+    .launcher-code-list p {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .launcher-code-form input {
+      width: 100%;
+      min-height: 42px;
+      margin-bottom: 10px;
+      padding: 8px 11px;
+      border: 1px solid #3c3d47;
+      border-radius: 8px;
+      background: #101114;
+      color: var(--text);
+      font: inherit;
+      font-size: 18px;
+      letter-spacing: 0.3em;
+      text-align: center;
+    }
+
+    .launcher-keypad {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    .launcher-keypad button,
+    .launcher-submit {
+      min-height: 40px;
+      border: 1px solid #44464c;
+      border-radius: 7px;
+      background: #303238;
+      color: var(--text);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .launcher-submit {
+      width: 100%;
+      margin-top: 9px;
+      background: #7757a8;
+    }
+
+    .launcher-code-list {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid #393a43;
+    }
+
+    .launcher-code-list h3 {
+      margin: 0 0 9px;
+      font-size: 12px;
+    }
+
+    .launcher-code-list ul {
+      display: grid;
+      gap: 7px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .launcher-code-list li {
+      display: flex;
+      gap: 11px;
+      padding: 8px 10px;
+      border: 1px solid #393a43;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+
+    .launcher-code-list code {
+      color: #a2edcf;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+    }
+
+    .launcher-code-list p {
+      margin: 10px 0 0;
+    }
+  </style>
+  <script>
+    const appStylesheet = document.createElement('link');
+    appStylesheet.rel = 'stylesheet';
+    appStylesheet.href = './style.css';
+    appStylesheet.addEventListener('error', () => {
+      fetch('./style.css')
+        .then((response) => {
+          if (!response.ok) throw new Error(`Stylesheet request failed: HTTP ${response.status}`);
+          return response.text();
+        })
+        .then((css) => {
+          const fallbackStylesheet = document.createElement('style');
+          fallbackStylesheet.textContent = css;
+          fallbackStylesheet.dataset.stylesheetFallback = 'true';
+          document.head.appendChild(fallbackStylesheet);
+        })
+        .catch((error) => console.error('Could not load Voltex styles:', error));
+    }, { once: true });
+    document.head.appendChild(appStylesheet);
+  </script>
 </head>
 <body>
-  <div class="browser-shell">
+  <div class="browser-shell" hidden>
     <header class="browser-chrome">
       <div id="desktop-titlebar" class="desktop-titlebar">
         <strong>Voltex Desktop</strong>
@@ -188,7 +349,7 @@
     </div>
   </dialog>
 
-  <dialog id="entry-gate-dialog" class="entry-gate-dialog" aria-label="Voltex Light code launcher">
+  <dialog id="entry-gate-dialog" class="entry-gate-dialog" aria-label="Voltex Light code launcher" open>
     <div class="entry-gate-card">
       <h2>Open a Voltex section</h2>
       <p class="launcher-intro">Enter a section code or your configured workspace code.</p>

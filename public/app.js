@@ -87,13 +87,12 @@ const lockSettingsKey = 'voltex-lock-settings';
 const sessionTokenKey = 'voltex-session-token';
 const defaultLockSettings = {
   pin: '3247',
-  lockOnStartup: true,
   autoLock: false,
   autoLockTimeoutSeconds: 300,
   version: 1,
 };
 let lockSettings = loadLockSettings();
-let appLocked = false;
+let appLocked = true;
 let studyWorkspaceActive = false;
 let studyWorkspaceReturnsToLauncher = false;
 let autoLockTimer = null;
@@ -120,6 +119,7 @@ let studyNotes = loadStudyNotes();
 let focusRemainingSeconds = 25 * 60;
 let focusTimerInterval = null;
 let notesSaveTimer = null;
+let adSlotObserver = null;
 
 const shortcuts = [
   { name: 'Google', url: 'https://www.google.com', category: 'Search', icon: 'G', color: '#b7a2ff' },
@@ -225,10 +225,10 @@ function loadAdSlot(slot) {
   frame.title = `Sponsored banner ${config.width} by ${config.height}`;
   frame.width = String(config.width);
   frame.height = String(config.height);
-  frame.loading = 'lazy';
-  frame.referrerPolicy = 'no-referrer';
+  frame.loading = 'eager';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
   frame.setAttribute('sandbox', 'allow-scripts');
-  frame.srcdoc = `<!doctype html><html><head><meta name="referrer" content="no-referrer"></head><body style="margin:0"><script>window.atOptions=${options};</script><script src="${config.script}" onerror="parent.postMessage({type:'voltex-ad-load-error',key:'${config.key}'},'*')"></script></body></html>`;
+  frame.srcdoc = `<!doctype html><html><head><meta name="referrer" content="strict-origin-when-cross-origin"></head><body style="margin:0"><script>window.atOptions=${options};</script><script src="${config.script}" onerror="parent.postMessage({type:'voltex-ad-load-error',key:'${config.key}'},'*')"></script></body></html>`;
   slot.appendChild(frame);
   slot.dataset.loaded = 'true';
   slot.dataset.loadState = 'loading';
@@ -239,9 +239,25 @@ function enableAdSlots() {
   const slots = [...document.querySelectorAll('[data-ad-slot]')];
   if (!slots.length) return;
 
-  window.setTimeout(() => {
-    if (!appLocked && !studyWorkspaceActive) slots.forEach(loadAdSlot);
-  }, 300);
+  if ('IntersectionObserver' in window) {
+    if (!adSlotObserver) {
+      adSlotObserver = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          adSlotObserver.unobserve(entry.target);
+          loadAdSlot(entry.target);
+        }
+      }, { rootMargin: '120px 0px' });
+    }
+    for (const slot of slots) {
+      if (slot.dataset.loaded !== 'true') adSlotObserver.observe(slot);
+    }
+    return;
+  }
+
+  for (const slot of slots) {
+    if (slot.dataset.loaded !== 'true' && slot.getClientRects().length) loadAdSlot(slot);
+  }
 }
 
 window.addEventListener('message', (event) => {
@@ -304,9 +320,6 @@ function loadLockSettings() {
       pin: typeof parsed.pin === 'string' && /^\d{4}$/.test(parsed.pin) && parsed.pin !== '7105'
         ? parsed.pin
         : defaultLockSettings.pin,
-      lockOnStartup: parsed.version === defaultLockSettings.version
-        ? parsed.lockOnStartup === true
-        : true,
       autoLock: parsed.autoLock === true,
       autoLockTimeoutSeconds: [60, 300, 600, 900].includes(Number(parsed.autoLockTimeoutSeconds))
         ? Number(parsed.autoLockTimeoutSeconds)
@@ -333,23 +346,6 @@ function saveLockSettings(changes) {
   }
 }
 
-function hasRememberedSession() {
-  try {
-    const token = sessionStorage.getItem(sessionTokenKey);
-    if (!token) return false;
-    const isValid = /^(?:vl1_[a-z0-9-]{12,}|[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}|\d+-0\.\d+)$/i
-      .test(token);
-    if (isValid) return true;
-    console.warn('Discarding an invalid remembered session token.');
-    sessionStorage.removeItem(sessionTokenKey);
-    return false;
-  } catch (error) {
-    console.error('Could not read the remembered session token:', error);
-    setDataStatus(`Session storage is unavailable: ${error.message}`, 'error');
-    return false;
-  }
-}
-
 function clearRememberedSession() {
   try {
     sessionStorage.removeItem(sessionTokenKey);
@@ -357,20 +353,6 @@ function clearRememberedSession() {
   } catch (error) {
     console.error('Could not clear the remembered session token:', error);
     setDataStatus(`Could not clear session token: ${error.message}`, 'error');
-    return false;
-  }
-}
-
-function rememberUnlockedSession() {
-  try {
-    const tokenBody = window.crypto?.randomUUID?.()
-      || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-    const token = `vl1_${tokenBody}`;
-    sessionStorage.setItem(sessionTokenKey, token);
-    return true;
-  } catch (error) {
-    console.error('Could not save the remembered session token:', error);
-    setDataStatus(`Could not remember this session: ${error.message}`, 'error');
     return false;
   }
 }
@@ -435,6 +417,7 @@ function showView(view) {
   homeScreen.hidden = !isHome;
   browsingView.hidden = isHome;
   browsePanes.hidden = false;
+  if (isHome) enableAdSlots();
 }
 
 function isVoltexHomeUrl(value) {
@@ -1328,12 +1311,12 @@ function renderCustomizePanel() {
 }
 
 function renderAdminPanel() {
-  featurePanel.append(createPanelHeader('Admin & entry codes', 'Manage the local workspace code and session behavior.'));
+  featurePanel.append(createPanelHeader('Admin & entry codes', 'Manage the local workspace code and inactivity lock.'));
   const content = document.createElement('div');
   content.className = 'settings-layout';
   const gateCard = createSettingsCard(
     'Entry gate',
-    'Section codes are listed on the launcher. The workspace code is stored locally and is not secure against browser developer tools or local storage access.',
+    'The code launcher appears whenever Voltex Light is opened. The workspace code is stored locally and is not secure against browser developer tools or local storage access.',
   );
   const pin = document.createElement('input');
   pin.id = 'admin-pin-input';
@@ -1358,18 +1341,6 @@ function renderAdminPanel() {
       return;
     }
     if (!saveLockSettings({ pin: pin.value })) pin.value = lockSettings.pin;
-  });
-
-  const startup = createSettingsToggle(
-    'Require gate on startup',
-    'Show the gate after reload unless session persistence is enabled below.',
-    'lock-on-startup-toggle',
-    lockSettings.lockOnStartup,
-  );
-  startup.control.addEventListener('change', () => {
-    if (!saveLockSettings({ lockOnStartup: startup.control.checked })) {
-      startup.control.checked = lockSettings.lockOnStartup;
-    }
   });
 
   const autoLock = createSettingsToggle(
@@ -1398,21 +1369,7 @@ function renderAdminPanel() {
       timeout.control.value = String(lockSettings.autoLockTimeoutSeconds);
     }
   });
-  gateCard.append(pinRow, startup.row, autoLock.row, timeout.row);
-  const rememberSession = createSettingsToggle(
-    'Remember for this session',
-    'Keep Voltex unlocked across reloads in this browser session only. Explicitly locking clears this session token.',
-    'remember-session-toggle',
-    hasRememberedSession(),
-  );
-  rememberSession.control.addEventListener('change', () => {
-    if (rememberSession.control.checked) {
-      if (!rememberUnlockedSession()) rememberSession.control.checked = false;
-    } else if (!clearRememberedSession()) {
-      rememberSession.control.checked = true;
-    }
-  });
-  gateCard.appendChild(rememberSession.row);
+  gateCard.append(pinRow, autoLock.row, timeout.row);
 
   const actionsCard = createSettingsCard(
     'Quick actions',
@@ -2718,7 +2675,8 @@ function showEntryGate() {
   entryGateStatus.dataset.state = '';
   sessionCodeInput.value = '';
   document.title = 'Voltex Light';
-  if (!entryGateDialog.open) entryGateDialog.showModal();
+  if (entryGateDialog.open) entryGateDialog.close();
+  entryGateDialog.showModal();
   sessionCodeInput.focus();
 }
 
@@ -3223,13 +3181,7 @@ function openCommandPalette() {
 }
 
 function initializePrivacyControls() {
-  if (lockSettings.lockOnStartup && !hasRememberedSession()) {
-    lockApp();
-    return;
-  }
-  browserShell.hidden = false;
-  enableAdSlots();
-  resetAutoLockTimer();
+  lockApp();
 }
 
 function setSplitView(enabled) {
