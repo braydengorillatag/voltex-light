@@ -211,9 +211,17 @@ function setDataStatus(message, state = 'success') {
   dataStatus.dataset.state = message ? state : '';
 }
 
+function isAdWorkspaceVisible() {
+  return !studyWorkspaceActive
+    && !appLocked
+    && !browserShell.hidden
+    && !homeScreen.hidden
+    && document.visibilityState === 'visible';
+}
+
 function loadAdSlot(slot) {
   const config = adSlotConfigurations[slot.dataset.adSlot];
-  if (!config || slot.dataset.loaded === 'true' || studyWorkspaceActive || appLocked) return;
+  if (!config || slot.dataset.loaded === 'true' || !isAdWorkspaceVisible()) return;
 
   const options = JSON.stringify({
     key: config.key,
@@ -235,7 +243,7 @@ function loadAdSlot(slot) {
 }
 
 function enableAdSlots() {
-  if (studyWorkspaceActive || appLocked) return;
+  if (!isAdWorkspaceVisible()) return;
   const slots = [...document.querySelectorAll('[data-ad-slot]')];
   if (!slots.length) return;
 
@@ -243,11 +251,11 @@ function enableAdSlots() {
     if (!adSlotObserver) {
       adSlotObserver = new IntersectionObserver((entries) => {
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
+          if (!entry.isIntersecting || !isAdWorkspaceVisible()) continue;
           adSlotObserver.unobserve(entry.target);
           loadAdSlot(entry.target);
         }
-      }, { rootMargin: '120px 0px' });
+      }, { rootMargin: '0px' });
     }
     for (const slot of slots) {
       if (slot.dataset.loaded !== 'true') adSlotObserver.observe(slot);
@@ -271,6 +279,10 @@ window.addEventListener('message', (event) => {
     if (label) label.textContent = 'Sponsored content unavailable';
     return;
   }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') enableAdSlots();
 });
 
 function loadUiSettings() {

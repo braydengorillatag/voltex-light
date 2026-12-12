@@ -885,10 +885,11 @@ input:focus-visible {
 }
 
 .home-ad-slots {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
+  display: block;
+  width: 100%;
+  max-width: 728px;
   margin: 22px auto 0;
+  overflow-x: auto;
 }
 
 .ad-slot {
@@ -897,21 +898,26 @@ input:focus-visible {
   place-items: center;
   overflow: hidden;
   box-sizing: border-box;
-  border: 1px solid #292a32;
+  margin: 0 auto 12px;
+  border: 0;
   border-radius: 8px;
   background: rgb(29 30 37 / 70%);
+  outline: 1px solid #292a32;
+  outline-offset: -1px;
 }
 
 .ad-slot-small {
-  width: min(320px, 100%);
-  min-width: 280px;
+  width: 320px;
   height: 50px;
 }
 
 .ad-slot-large {
-  width: min(728px, 100%);
-  min-width: 280px;
+  width: 728px;
   height: 90px;
+}
+
+.ad-slot:last-child {
+  margin-bottom: 0;
 }
 
 .ad-slot iframe {
