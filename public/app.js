@@ -219,9 +219,20 @@ function isAdWorkspaceVisible() {
     && document.visibilityState === 'visible';
 }
 
+function isAdSlotVisible(slot) {
+  if (!isAdWorkspaceVisible()) return false;
+  const bounds = slot.getBoundingClientRect();
+  return bounds.width > 0
+    && bounds.height > 0
+    && bounds.top < window.innerHeight
+    && bounds.bottom > 0
+    && bounds.left < window.innerWidth
+    && bounds.right > 0;
+}
+
 function loadAdSlot(slot) {
   const config = adSlotConfigurations[slot.dataset.adSlot];
-  if (!config || slot.dataset.loaded === 'true' || !isAdWorkspaceVisible()) return;
+  if (!config || slot.dataset.loaded === 'true' || !isAdSlotVisible(slot)) return;
 
   const options = JSON.stringify({
     key: config.key,
@@ -236,7 +247,9 @@ function loadAdSlot(slot) {
   frame.loading = 'eager';
   frame.referrerPolicy = 'strict-origin-when-cross-origin';
   frame.setAttribute('sandbox', 'allow-scripts');
-  frame.srcdoc = `<!doctype html><html><head><meta name="referrer" content="strict-origin-when-cross-origin"></head><body style="margin:0"><script>window.atOptions=${options};</script><script src="${config.script}" onerror="parent.postMessage({type:'voltex-ad-load-error',key:'${config.key}'},'*')"></script></body></html>`;
+  frame.style.width = '100%';
+  frame.style.height = '100%';
+  frame.srcdoc = `<!doctype html><html><head><meta name="referrer" content="strict-origin-when-cross-origin"><script>window.atOptions=${options};</script><script src="${config.script}" onload="parent.postMessage({type:'voltex-ad-script',key:'${config.key}',state:'loaded'},'*')" onerror="parent.postMessage({type:'voltex-ad-script',key:'${config.key}',state:'error'},'*')"></script></head><body style="margin:0"></body></html>`;
   slot.appendChild(frame);
   slot.dataset.loaded = 'true';
   slot.dataset.loadState = 'loading';
@@ -251,7 +264,7 @@ function enableAdSlots() {
     if (!adSlotObserver) {
       adSlotObserver = new IntersectionObserver((entries) => {
         for (const entry of entries) {
-          if (!entry.isIntersecting || !isAdWorkspaceVisible()) continue;
+          if (!entry.isIntersecting || !isAdSlotVisible(entry.target)) continue;
           adSlotObserver.unobserve(entry.target);
           loadAdSlot(entry.target);
         }
@@ -264,19 +277,23 @@ function enableAdSlots() {
   }
 
   for (const slot of slots) {
-    if (slot.dataset.loaded !== 'true' && slot.getClientRects().length) loadAdSlot(slot);
+    if (slot.dataset.loaded !== 'true' && isAdSlotVisible(slot)) loadAdSlot(slot);
   }
 }
 
 window.addEventListener('message', (event) => {
-  if (event.data?.type !== 'voltex-ad-load-error' || typeof event.data.key !== 'string') return;
+  if (event.data?.type !== 'voltex-ad-script'
+    || typeof event.data.key !== 'string'
+    || !['loaded', 'error'].includes(event.data.state)) return;
   for (const [slotName, config] of Object.entries(adSlotConfigurations)) {
     if (config.key !== event.data.key) continue;
     const slot = document.querySelector(`[data-ad-slot="${slotName}"]`);
     if (slot?.querySelector('iframe')?.contentWindow !== event.source) return;
-    slot.dataset.loadState = 'error';
-    const label = slot.querySelector('.ad-slot-label');
-    if (label) label.textContent = 'Sponsored content unavailable';
+    slot.dataset.loadState = event.data.state;
+    if (event.data.state === 'error') {
+      const label = slot.querySelector('.ad-slot-label');
+      if (label) label.textContent = 'Sponsored content unavailable';
+    }
     return;
   }
 });
